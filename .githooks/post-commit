@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+# Optional off-machine backup: git config caja.backupBundle /path/to/caja-mate.bundle
+dest=$(git config --get caja.backupBundle) || exit 0
+tmp="$dest.tmp"
+git bundle create -q "$tmp" --all 2>/dev/null && mv -f "$tmp" "$dest"

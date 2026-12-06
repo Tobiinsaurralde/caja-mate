@@ -1,0 +1,13 @@
+#!/usr/bin/env sh
+# Blocks commits that add a CoinGecko API key (or anything that looks like one).
+pattern='C''G-'
+if git diff --cached -U0 --no-color | grep '^+' | grep -v '^+++' | grep -q -- "$pattern"; then
+  echo "pre-commit: staged changes contain a CoinGecko-style key prefix. Commit blocked." >&2
+  git diff --cached -U0 --no-color --name-only -G "$pattern" >&2
+  exit 1
+fi
+for f in $(git diff --cached --name-only --diff-filter=AM); do
+  case "$f" in
+    .env|*/.env|.dev.vars|*/.dev.vars) echo "pre-commit: refusing to commit $f" >&2; exit 1 ;;
+  esac
+done
