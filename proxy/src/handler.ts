@@ -174,14 +174,14 @@ async function token(env: Env, mint: string) {
   return {
     coingeckoCoinId: a.coingecko_coin_id,
     decimals: a.decimals,
-    freezeAuthority: a.freeze_authority,
+    freezeAuthority: authority(a.freeze_authority),
     gtScore: num(a.gt_score),
     gtVerified: a.gt_verified ?? null,
     holdersCount: num(a.holders?.count),
     imageUrl: a.image_url && a.image_url !== 'missing.png' ? a.image_url : null,
     isHoneypot: honeypot,
     mint,
-    mintAuthority: a.mint_authority,
+    mintAuthority: authority(a.mint_authority),
     name: a.name,
     pools: poolList.slice(0, 5),
     priceUsd: num(price?.data.attributes.token_prices[mint] ?? null),
@@ -191,28 +191,34 @@ async function token(env: Env, mint: string) {
   }
 }
 
+// CoinGecko reports a missing authority as the string "no".
+function authority(value: string | null | undefined): string | null {
+  if (!value || value === 'no' || value === 'none' || value === 'null') return null
+  return value
+}
+
 async function balances(env: Env, address: string) {
   const raw = await cg<{ data?: unknown }>(env, `/onchain/wallets/${address}/balances?networks=solana`)
   return normalizeBalances(raw)
 }
 
 export function normalizeBalances(raw: { data?: unknown }) {
-  const items = Array.isArray(raw.data) ? raw.data : []
+  const attributes = (raw.data as { attributes?: { balances?: unknown; total_value_usd?: unknown } } | undefined)
+    ?.attributes
+  const items = Array.isArray(attributes?.balances) ? (attributes.balances as Record<string, unknown>[]) : []
   const tokens = items
-    .map((item) => {
-      const it = item as { attributes?: Record<string, unknown>; id?: string }
-      const at = it.attributes ?? {}
-      const tokenAttr = (at.token ?? {}) as Record<string, unknown>
-      return {
-        amount: num(at.balance ?? at.amount ?? at.token_balance),
-        mint: (at.token_address ?? tokenAttr.address ?? it.id ?? null) as string | null,
-        name: (at.name ?? tokenAttr.name ?? null) as string | null,
-        symbol: (at.symbol ?? tokenAttr.symbol ?? null) as string | null,
-        valueUsd: num(at.value_usd ?? at.balance_usd ?? at.usd_value),
-      }
-    })
-    .filter((t) => t.amount !== null || t.valueUsd !== null)
-  return { tokens, totalUsd: tokens.reduce((s, t) => s + (t.valueUsd ?? 0), 0) }
+    .filter((b) => (b.network ?? 'solana') === 'solana')
+    .map((b) => ({
+      amount: num(b.balance),
+      mint: b.token_type === 'native' ? null : ((b.address ?? null) as string | null),
+      name: (b.name ?? null) as string | null,
+      symbol: (b.symbol ?? null) as string | null,
+      valueUsd: num(b.value_usd),
+    }))
+    .filter((t) => t.amount !== null)
+    .sort((x, y) => (y.valueUsd ?? 0) - (x.valueUsd ?? 0))
+  const total = num(attributes?.total_value_usd)
+  return { tokens, totalUsd: total ?? tokens.reduce((s, t) => s + (t.valueUsd ?? 0), 0) }
 }
 
 async function history(env: Env, coin: string, from: number, to: number) {

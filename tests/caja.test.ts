@@ -1,3 +1,4 @@
+import { normalizeBalances } from '../proxy/src/handler'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -117,4 +118,42 @@ test('price impact and discount rounding', () => {
   assert.equal(roundUpDiscount(0.0031), 0.005)
   assert.equal(roundUpDiscount(0.0051), 0.01)
   assert.equal(roundUpDiscount(0.01), 0.01)
+})
+
+test('normalizeBalances reads the CoinGecko wallet balances shape', () => {
+  const out = normalizeBalances({
+    data: {
+      attributes: {
+        balances: [
+          {
+            address: '11111111111111111111111111111111',
+            balance: '2.5',
+            name: 'Solana',
+            network: 'solana',
+            symbol: 'SOL',
+            token_type: 'native',
+            value_usd: '145.2',
+          },
+          {
+            address: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+            balance: '300',
+            name: 'USD Coin',
+            network: 'solana',
+            symbol: 'USDC',
+            token_type: 'spl',
+            value_usd: '300',
+          },
+        ],
+        total_value_usd: '445.2',
+      },
+    },
+  })
+  assert.equal(out.totalUsd, 445.2)
+  assert.deepEqual(
+    out.tokens.map((t) => [t.symbol, t.mint, t.amount]),
+    [
+      ['USDC', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 300],
+      ['SOL', null, 2.5],
+    ],
+  )
 })
