@@ -1,10 +1,12 @@
 import { Stack } from 'expo-router/stack'
 
+import { useT } from '@/features/caja/i18n'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiHeaderTitle } from '@/features/shell/ui/shell-ui-page-header'
 
 export default function SettingsLayout() {
   const { foregroundColor, navigationHeaderOptions, tintColor } = useTheme()
+  const { t } = useT()
 
   return (
     <Stack
@@ -21,10 +23,10 @@ export default function SettingsLayout() {
               foregroundColor={foregroundColor}
               icon="settings-outline"
               tintColor={tintColor}
-              title="Settings"
+              title={t.tabSettings}
             />
           ),
-          title: 'Settings',
+          title: t.tabSettings,
         }}
       />
       <Stack.Screen
@@ -35,10 +37,10 @@ export default function SettingsLayout() {
               foregroundColor={foregroundColor}
               icon="server-outline"
               tintColor={tintColor}
-              title="Cluster"
+              title={t.network}
             />
           ),
-          title: 'Cluster',
+          title: t.network,
         }}
       />
     </Stack>

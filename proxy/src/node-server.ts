@@ -13,7 +13,13 @@ function loadDevVars(): Record<string, string> {
         .split('\n')
         .map((l) => l.trim())
         .filter((l) => l && !l.startsWith('#') && l.includes('='))
-        .map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim().replace(/^"|"$/g, '')]),
+        .map((l) => [
+          l.slice(0, l.indexOf('=')).trim(),
+          l
+            .slice(l.indexOf('=') + 1)
+            .trim()
+            .replace(/^"|"$/g, ''),
+        ]),
     )
   } catch {
     return {}
@@ -28,7 +34,8 @@ createServer(async (req, res) => {
   for await (const c of req) chunks.push(c as Buffer)
   const headers = new Headers()
   for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v)
-  if (!headers.has('x-forwarded-for') && req.socket.remoteAddress) headers.set('x-forwarded-for', req.socket.remoteAddress)
+  if (!headers.has('x-forwarded-for') && req.socket.remoteAddress)
+    headers.set('x-forwarded-for', req.socket.remoteAddress)
   const request = new Request(`http://${req.headers.host ?? 'localhost'}${req.url}`, {
     body: chunks.length && req.method !== 'GET' && req.method !== 'HEAD' ? Buffer.concat(chunks) : undefined,
     headers,

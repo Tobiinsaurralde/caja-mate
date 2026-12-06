@@ -1,0 +1,78 @@
+import Ionicons from '@expo/vector-icons/Ionicons'
+import * as Clipboard from 'expo-clipboard'
+import { router } from 'expo-router'
+import { Button } from 'heroui-native/button'
+import { Card } from 'heroui-native/card'
+import { useState } from 'react'
+import { ActivityIndicator, Text, View } from 'react-native'
+import QRCode from 'react-native-qrcode-svg'
+
+import { removeSale, type Sale } from './data-access/caja-store'
+import { useWatchPayment } from './data-access/use-watch-payment'
+import { useT } from './i18n'
+import { formatArs } from './util/amounts'
+
+export function CajaFeatureChargeView({ sale, onDone }: { sale: Sale; onDone: () => void }) {
+  const { t, locale } = useT()
+  const [copied, setCopied] = useState(false)
+  useWatchPayment(sale, (s) => ({
+    body: t.notifyBody(s.amount, s.symbol, formatArs(s.ars, locale)),
+    title: t.notifyTitle,
+  }))
+  const paid = sale.status === 'paid'
+
+  return (
+    <Card className="items-center gap-4 p-5">
+      <Text className="text-4xl font-bold text-neutral-900 dark:text-white">{formatArs(sale.ars, locale)}</Text>
+      <Text className="text-xl font-semibold text-blue-600 dark:text-blue-400">
+        {sale.amount} {sale.symbol}
+      </Text>
+      {paid ? (
+        <View className="items-center gap-2 py-6">
+          <Ionicons color="#16A34A" name="checkmark-circle" size={110} />
+          <Text className="text-3xl font-bold text-green-600">{t.paid}</Text>
+          {sale.signature ? (
+            <Text className="text-xs text-neutral-500">{`${sale.signature.slice(0, 20)}…`}</Text>
+          ) : null}
+        </View>
+      ) : (
+        <>
+          <View className="rounded-2xl bg-white p-3">
+            <QRCode size={240} value={sale.url} />
+          </View>
+          <View className="flex-row items-center gap-2">
+            <ActivityIndicator />
+            <Text className="text-neutral-600 dark:text-neutral-300">{t.waiting}</Text>
+          </View>
+        </>
+      )}
+      <View className="w-full gap-3">
+        {!paid ? (
+          <>
+            <Button onPress={() => router.push({ params: { url: sale.url }, pathname: '/pay' })} variant="secondary">
+              {t.payHere}
+            </Button>
+            <Button
+              onPress={async () => {
+                await Clipboard.setStringAsync(sale.url)
+                setCopied(true)
+              }}
+              variant="outline"
+            >
+              {copied ? t.copied : t.copyLink}
+            </Button>
+          </>
+        ) : null}
+        <Button
+          onPress={() => {
+            if (!paid) removeSale(sale.id)
+            onDone()
+          }}
+          variant={paid ? 'primary' : 'ghost'}
+        >
+          {paid ? t.newCharge : t.cancel}
+        </Button>
+      </View>
+    </Card>
+  )
+}

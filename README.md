@@ -1,63 +1,104 @@
-# caja-mate
+# Caja Mate
 
-This is an [Expo](https://expo.dev) development-client app template for Solana Mobile wallets. It uses
-[@solana/kit](https://www.solanakit.com/) and [@wallet-ui/react-native-kit](https://wallet-ui.dev/) to connect to a
-mobile wallet, read account state, and run example wallet actions.
+A cash register for Argentine shops that charge in pesos and get paid in crypto on Solana. The shopkeeper types an
+amount in ARS, Caja Mate turns it into USDC, USDT or SOL at the live CoinGecko rate, shows a Solana Pay QR, and rings
+when the payment lands. If the customer wants to pay with some other Solana token, CoinGecko's on-chain data decides
+whether the shop should accept it and what liquidity discount to charge. At the end of the day, the close screen shows
+what was charged in pesos and what it is worth now.
 
-## Technologies
+Native Android app built from the official Solana Mobile template (`npx solana-mobile@latest create`, Expo +
+`@solana/kit`). Entry for the Long Tail hackathon, Seeker Mobile Apps track.
 
-- [@solana/kit](https://www.solanakit.com/)
-- [@wallet-ui/react-native-kit](https://wallet-ui.dev/)
-- [Expo](https://expo.dev)
-- [HeroUI Native](https://heroui.com/docs/native)
-- [Uniwind](https://uniwind.dev/) (Tailwind CSS for React Native)
+## Screens
 
-## Included wallet flows
+- **Cobrar (Charge):** ARS amount, pick USDC / USDT / SOL, live CoinGecko quote with its age, optional margin, Solana
+  Pay QR with a unique reference. The app watches the chain for that reference and fires a local notification plus
+  haptics when the exact amount reaches the shop's wallet.
+- **Pagar (Pay):** scan a Solana Pay QR with the camera (or paste the link) and pay it from a Mobile Wallet Adapter
+  wallet. Also lets one phone play both roles for a demo ("Pagar desde este teléfono").
+- **Otro token (Other token):** paste any Solana mint. Caja Mate pulls the token's info, pools, GT Score, holder
+  concentration and authorities from CoinGecko and returns accept / reject with reasons and a discount sized to the
+  price impact of selling the sale amount into the main pool. On mainnet it can charge directly in that token.
+- **Cierre (Close):** today's sales, what was charged in pesos, what each payment was worth when it arrived (CoinGecko
+  history) and what it is worth now, plus the wallet's mainnet balances valued by CoinGecko.
+- **Ajustes (Settings):** wallet, balance, devnet test SOL, language (es / en), shop name, margin, network and RPC URL.
 
-- Connect and disconnect a mobile wallet.
-- Read the connected account balance and recent activity for the selected cluster.
-- Show the connected wallet's primary `.skr` domain and a "Seeker verified" badge when it holds a Seeker Genesis Token.
-- Sign a message with the connected account.
-- Sign a memo transaction.
-- Sign a Solana Sign-In payload.
-- Sign and submit a memo transaction after checking the connected account can pay the transaction fee.
+## How CoinGecko is used
 
-## Get started
+All CoinGecko calls go through the proxy in [`proxy/`](proxy); the API key lives only there as a server-side env var
+and never ships in the APK.
 
-1. Install dependencies.
+| Proxy route                      | CoinGecko endpoint                                         | Used for                           |
+| -------------------------------- | ---------------------------------------------------------- | ---------------------------------- |
+| `GET /v1/prices`                 | `/simple/price` (USDC, USDT, SOL in ARS and USD)           | Every charge quote                 |
+| `GET /v1/token/{mint}`           | `/onchain/networks/solana/tokens/{mint}/info` and `/pools` | Accept / reject and discount       |
+| `GET /v1/history/{coin}`         | `/coins/{id}/market_chart/range?vs_currency=ars`           | Value at payment time on the close |
+| `GET /v1/wallet/{addr}/balances` | `/onchain/wallets/{addr}/balances`                         | Wallet value on the close          |
 
-   ```bash
-   npm install
-   ```
+Acceptance rule (in [`src/features/caja/util/acceptance.ts`](src/features/caja/util/acceptance.ts)): reject when the
+token has a freeze authority, is flagged as a honeypot, has no pool, its main pool holds less than USD 10k, its GT Score
+is under 30, the top 10 holders own over 70 %, there is no price, or the discount would exceed 15 %. The discount is
+the price impact of selling the sale into the main pool plus a 0.3 % swap fee, rounded up to 0.5 %, with 2 % more when
+a mint authority exists.
 
-2. Build and run the Android development client.
+Data from [CoinGecko API](https://www.coingecko.com/en/api); every screen that shows prices carries the attribution.
 
-   ```bash
-   npm run android
-   ```
+## How Solana Mobile is used
 
-This template depends on native modules and `expo-dev-client`, so use a development build instead of Expo Go.
+- Starts from the `expo-kit-wallet` template of `npx solana-mobile@latest create`.
+- Connects and signs through Mobile Wallet Adapter (`@wallet-ui/react-native-kit`); payments are built with
+  `@solana/kit` and sent with `signAndSendTransactions`.
+- Native Android APK, no web view.
 
-You can start developing by editing the files inside the `src` directory. Expo Router routes live in `src/app`, and
-feature code lives in `src/features`.
+## Trying it (judges)
 
-## Wallet and network notes
+1. Install the APK from the GitHub release on an Android phone with a Mobile Wallet Adapter wallet (Phantom, Solflare,
+   Seed Vault).
+2. Ajustes: connect the wallet, choose Devnet and tap "Pedir SOL de prueba" for test SOL.
+3. Cobrar: type an amount, pick SOL, tap "Generar QR de cobro".
+4. Tap "Pagar desde este teléfono" (or scan the QR from a second phone in Pagar) and approve in the wallet.
+5. The charge turns into "¡Cobrado!" with a notification; Cierre shows it.
+6. Otro token: try the BONK and TSLAx examples to see an accept and a reject.
 
-- Devnet and Testnet have default RPC URLs. Localhost and Mainnet are disabled until you add an RPC URL in
-  Settings > Cluster.
-- The `.skr` domain and Seeker Genesis Token lookups always read from mainnet through the public
-  `https://api.mainnet-beta.solana.com` RPC, whichever cluster is selected.
-- The app asks the selected mobile wallet to approve connection, message signing, sign-in, transaction signing, and
-  transaction submission requests.
-- The sign-and-send demo creates a Memo Program transaction with the text entered in the app. It checks the wallet
-  balance for the estimated fee before submitting.
+Prices are real on every network; on devnet the money is test money.
 
-## Learn more
+## Development
 
-To learn more about developing your project with Expo, look at the following resources:
+Requirements: Node 22, Java 17+, Android SDK.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Solana documentation](https://solana.com/docs): Learn how to build on Solana.
-- [Solana Kit documentation](https://www.solanakit.com/): Learn how to use the JavaScript SDK for Solana.
-- [Uniwind documentation](https://uniwind.dev/): Learn how to style your app with Tailwind CSS.
-- [Wallet UI documentation](https://wallet-ui.dev/): Learn how to build wallet-enabled Solana apps on web and mobile.
+```bash
+npm install
+cp .env.example .env            # COINGECKO_API_KEY only for the proxy, never in the app
+npm test                        # unit tests (amounts, Solana Pay, acceptance)
+npx tsc --noEmit && npx expo lint
+```
+
+Proxy (Node locally, Vercel in production):
+
+```bash
+cd proxy && npm install
+cp ../.env proxy/.dev.vars      # or set COINGECKO_API_KEY there
+npm start                       # http://localhost:8787/v1/health
+npx vercel deploy               # set COINGECKO_API_KEY and DEVNET_FAUCET_KEY as Vercel env vars
+```
+
+Cloudflare Workers also work for CoinGecko (`npm run dev`), but public Solana RPC rejects Worker requests, so the
+devnet faucet needs Vercel or Node.
+
+App:
+
+```bash
+EXPO_PUBLIC_PROXY_URL=https://your-proxy.example npx expo run:android   # dev build
+EXPO_PUBLIC_PROXY_URL=https://your-proxy.example scripts/build-release.sh # signed APK in dist/
+```
+
+`scripts/build-release.sh` signs with `CAJA_KEYSTORE`, `CAJA_KEYSTORE_PASSWORD`, `CAJA_KEY_ALIAS` and
+`CAJA_KEY_PASSWORD`, and fails if anything shaped like a CoinGecko key ends up in the APK. A pre-commit hook in
+`.githooks/` blocks key-shaped strings and env files (`git config core.hooksPath .githooks`).
+
+Local end-to-end test without devnet SOL: run `solana-test-validator`, expose it over HTTPS (for example a cloudflared
+tunnel), set it as the Localnet RPC URL in Ajustes, and use a wallet that supports localnet.
+
+## License
+
+MIT

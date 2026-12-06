@@ -40,7 +40,13 @@ export interface TokenCheck {
 }
 
 export interface WalletBalances {
-  tokens: { mint: string | null; symbol: string | null; name: string | null; amount: number | null; valueUsd: number | null }[]
+  tokens: {
+    mint: string | null
+    symbol: string | null
+    name: string | null
+    amount: number | null
+    valueUsd: number | null
+  }[]
   totalUsd: number
 }
 

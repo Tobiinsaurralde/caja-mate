@@ -6,6 +6,7 @@ import { Card } from 'heroui-native/card'
 import { Input } from 'heroui-native/input'
 import { Text, View } from 'react-native'
 
+import { useT } from '@/features/caja/i18n'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { AppClusterSwitcher } from '@/features/core/ui/app-cluster-switcher'
 import { useTheme } from '@/features/shell/data-access/use-theme'
@@ -14,6 +15,7 @@ import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 export function SettingsFeatureCluster() {
   const { cluster, clusters, resetClusters, updateClusterUrl } = useAppCluster()
   const { tintColor } = useTheme()
+  const { t } = useT()
   const [selectedClusterId, setSelectedClusterId] = useState<SolanaClusterId>(cluster.id)
   const selectedCluster = clusters.find((item) => item.id === selectedClusterId) ?? clusters[0]
   const [draftUrls, setDraftUrls] = useState<Record<string, string>>({})
@@ -26,9 +28,9 @@ export function SettingsFeatureCluster() {
         <Card.Body className="gap-1">
           <View className="flex-row items-center gap-2">
             <Ionicons color={tintColor} name="server-outline" size={22} />
-            <Card.Title className="text-xl font-bold">Cluster</Card.Title>
+            <Card.Title className="text-xl font-bold">{t.network}</Card.Title>
           </View>
-          <Card.Description className="leading-relaxed">RPC and wallet authorization target.</Card.Description>
+          <Card.Description className="leading-relaxed">{t.networkHelp}</Card.Description>
         </Card.Body>
         <AppClusterSwitcher
           onSelectCluster={(clusterId) => {
@@ -43,11 +45,11 @@ export function SettingsFeatureCluster() {
           <Card.Body className="gap-1">
             <View className="flex-row items-center gap-2">
               <Ionicons color={tintColor} name="link-outline" size={22} />
-              <Card.Title className="text-xl font-bold">{selectedCluster.label} URL</Card.Title>
+              <Card.Title className="text-xl font-bold">
+                {t.rpcUrl} · {selectedCluster.label}
+              </Card.Title>
             </View>
-            <Card.Description className="leading-relaxed">
-              Leave the URL empty to keep this cluster visible but disabled.
-            </Card.Description>
+            <Card.Description className="leading-relaxed">{t.rpcUrlHelp}</Card.Description>
           </Card.Body>
           <Input
             autoCapitalize="none"
@@ -59,7 +61,7 @@ export function SettingsFeatureCluster() {
                 [selectedCluster.id]: value,
               }))
             }}
-            placeholder="RPC URL"
+            placeholder={t.rpcUrl}
             value={url}
           />
           {status ? <Text className="text-sm text-neutral-600 dark:text-neutral-300">{status}</Text> : null}
@@ -74,23 +76,23 @@ export function SettingsFeatureCluster() {
                     delete next[selectedCluster.id]
                     return next
                   })
-                  setStatus(`${selectedCluster.label} URL updated.`)
+                  setStatus(t.urlUpdated)
                 } catch (error) {
-                  setStatus(error instanceof Error ? error.message : 'Unable to update cluster URL.')
+                  setStatus(error instanceof Error ? error.message : t.urlUpdateFail)
                 }
               }}
             >
-              Update URL
+              {t.updateUrl}
             </Button>
             <Button
               variant="ghost"
               onPress={() => {
                 resetClusters()
                 setDraftUrls({})
-                setStatus('Cluster settings reset to default.')
+                setStatus(t.networksReset)
               }}
             >
-              Reset to Default
+              {t.resetNetworks}
             </Button>
           </View>
         </Card>

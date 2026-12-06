@@ -3,14 +3,13 @@ import { test } from 'node:test'
 
 import type { TokenCheck } from '../src/features/caja/data-access/proxy-client'
 import { decide, priceImpact, roundUpDiscount } from '../src/features/caja/util/acceptance'
+import { arsToTokenAmount, formatArs, fromBaseUnits, parseArs, toBaseUnits } from '../src/features/caja/util/amounts'
 import {
-  arsToTokenAmount,
-  formatArs,
-  fromBaseUnits,
-  parseArs,
-  toBaseUnits,
-} from '../src/features/caja/util/amounts'
-import { createReference, encodeTransferRequest, isAddress, parseTransferRequest } from '../src/features/caja/util/solana-pay'
+  createReference,
+  encodeTransferRequest,
+  isAddress,
+  parseTransferRequest,
+} from '../src/features/caja/util/solana-pay'
 
 const MERCHANT = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'

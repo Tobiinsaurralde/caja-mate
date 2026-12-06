@@ -1,0 +1,190 @@
+import { useQueries, useQuery } from '@tanstack/react-query'
+import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { Card } from 'heroui-native/card'
+import { ActivityIndicator, Text, View } from 'react-native'
+
+import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
+import { assetForMint } from './config'
+import { type Sale, useSales } from './data-access/caja-store'
+import { proxy } from './data-access/proxy-client'
+import { arsPerUsd, usePrices } from './data-access/use-prices'
+import { useT } from './i18n'
+import { CajaUiAttribution } from './ui/caja-ui-attribution'
+import { formatArs, formatUsd } from './util/amounts'
+import { useNow } from './util/use-now'
+
+function startOfDay(ms: number) {
+  const d = new Date(ms)
+  d.setHours(0, 0, 0, 0)
+  return d.getTime()
+}
+
+function nearest(points: [number, number][] | undefined, ms: number): number | null {
+  if (!points?.length) return null
+  let best = points[0]
+  for (const p of points) if (Math.abs(p[0] - ms) < Math.abs(best[0] - ms)) best = p
+  return best[1]
+}
+
+export function CajaFeatureClose() {
+  const { t, locale } = useT()
+  const { cluster } = useAppCluster()
+  const sales = useSales()
+  const prices = usePrices()
+  const usdRate = arsPerUsd(prices.data)
+  const now = useNow(60_000)
+  const since = startOfDay(now)
+  const today = sales.filter((s) => s.cluster === cluster.id && s.createdAt >= since)
+  const paid = today.filter((s): s is Sale & { paidAt: number } => s.status === 'paid' && !!s.paidAt)
+  const pending = today.length - paid.length
+
+  const fromS = paid.length ? Math.floor(Math.min(...paid.map((s) => s.paidAt)) / 1000) - 3600 : 0
+  const toS = Math.floor(now / 60_000) * 60
+  const coins = [...new Set(paid.map((s) => s.coingeckoId).filter((c): c is string => !!c))]
+  const history = useQueries({
+    queries: coins.map((coin) => ({
+      queryFn: () => proxy.history(coin, fromS, toS),
+      queryKey: ['ars-history', coin, fromS, toS],
+      staleTime: 300_000,
+    })),
+  })
+  const historyByCoin = new Map(coins.map((c, i) => [c, history[i]?.data?.prices]))
+
+  const otherMints = [...new Set(paid.filter((s) => s.mint && !assetForMint(cluster.id, s.mint)).map((s) => s.mint!))]
+  const otherPrices = useQueries({
+    queries: otherMints.map((mint) => ({ queryFn: () => proxy.token(mint), queryKey: ['cg-token', mint] })),
+  })
+  const usdByMint = new Map(otherMints.map((m, i) => [m, otherPrices[i]?.data?.priceUsd ?? null]))
+
+  function arsNowPerToken(sale: Sale): number | null {
+    const asset = assetForMint(cluster.id, sale.mint)
+    if (asset) return prices.data?.[asset].ars ?? null
+    const usd = sale.mint ? usdByMint.get(sale.mint) : null
+    return usd && usdRate ? usd * usdRate : null
+  }
+
+  const rows = paid.map((sale) => {
+    const amount = Number(sale.amount)
+    const atPayPrice = sale.coingeckoId ? nearest(historyByCoin.get(sale.coingeckoId), sale.paidAt) : null
+    const nowPrice = arsNowPerToken(sale)
+    return {
+      atPayment: atPayPrice ? amount * atPayPrice : null,
+      now: nowPrice ? amount * nowPrice : null,
+      sale,
+    }
+  })
+  const charged = paid.reduce((sum, s) => sum + s.ars, 0)
+  const worthNow = rows.every((r) => r.now !== null) ? rows.reduce((sum, r) => sum + r.now!, 0) : null
+  const diff = worthNow !== null ? worthNow - charged : null
+
+  return (
+    <ShellUiPage>
+      <Card className="gap-3 p-5">
+        <Card.Title className="text-xl font-bold">
+          {t.closeTitle} · {t.today}
+        </Card.Title>
+        <Text className="text-neutral-500">
+          {t.salesCount(paid.length)}
+          {pending ? ` · ${t.pendingSales(pending)}` : ''}
+        </Text>
+        {paid.length === 0 ? (
+          <Text className="text-neutral-600 dark:text-neutral-300">{t.noSales}</Text>
+        ) : (
+          <View className="gap-3">
+            <View className="flex-row gap-3">
+              <Stat label={t.atSale} value={formatArs(charged, locale)} />
+              <Stat label={t.now} value={worthNow !== null ? formatArs(worthNow, locale) : '—'} />
+            </View>
+            {diff !== null ? (
+              <Text className={`text-lg font-semibold ${diff >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                {t.diff}: {diff >= 0 ? '+' : '−'}
+                {formatArs(Math.abs(diff), locale)}
+              </Text>
+            ) : null}
+          </View>
+        )}
+      </Card>
+
+      {rows.length ? (
+        <Card className="gap-3 p-5">
+          {rows.map(({ sale, atPayment, now: worth }) => (
+            <View className="gap-0.5 border-b border-neutral-200 pb-3 dark:border-neutral-800" key={sale.id}>
+              <View className="flex-row justify-between">
+                <Text className="font-semibold text-neutral-900 dark:text-white">
+                  {sale.amount} {sale.symbol}
+                </Text>
+                <Text className="text-neutral-500">
+                  {new Date(sale.paidAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
+                </Text>
+              </View>
+              <Text className="text-neutral-700 dark:text-neutral-200">
+                {formatArs(sale.ars, locale)} {t.rowCharged}
+              </Text>
+              <Text className="text-sm text-neutral-500">
+                {atPayment !== null ? formatArs(atPayment, locale) : '—'} {t.rowAtPayment} ·{' '}
+                {worth !== null ? formatArs(worth, locale) : '—'} {t.rowNow}
+              </Text>
+            </View>
+          ))}
+          <Text className="text-xs text-neutral-500">{t.closeNote}</Text>
+        </Card>
+      ) : null}
+
+      <WalletBalanceCard />
+      <CajaUiAttribution />
+    </ShellUiPage>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <View className="flex-1 gap-1 rounded-2xl bg-neutral-100 p-4 dark:bg-neutral-900">
+      <Text className="text-neutral-500">{label}</Text>
+      <Text className="text-2xl font-bold text-neutral-900 dark:text-white">{value}</Text>
+    </View>
+  )
+}
+
+function WalletBalanceCard() {
+  const { t, locale } = useT()
+  const { account } = useMobileWallet()
+  const balances = useQuery({
+    enabled: !!account,
+    queryFn: () => proxy.balances(account!.address),
+    queryKey: ['cg-balances', account?.address],
+    retry: 1,
+  })
+
+  return (
+    <Card className="gap-2 p-5">
+      <Card.Title className="text-lg font-bold">{t.walletBalance}</Card.Title>
+      {!account ? (
+        <Text className="text-neutral-500">{t.connectToSee}</Text>
+      ) : balances.isLoading ? (
+        <ActivityIndicator />
+      ) : balances.isError ? (
+        <Text className="text-neutral-500">{t.balanceUnavailable}</Text>
+      ) : balances.data ? (
+        <View className="gap-1">
+          {balances.data.tokens.slice(0, 8).map((tok, i) => (
+            <View className="flex-row justify-between" key={tok.mint ?? i}>
+              <Text className="text-neutral-700 dark:text-neutral-200">
+                {tok.amount !== null ? tok.amount.toLocaleString(locale, { maximumFractionDigits: 4 }) : '—'}{' '}
+                {tok.symbol ?? '?'}
+              </Text>
+              <Text className="text-neutral-500">{tok.valueUsd !== null ? formatUsd(tok.valueUsd, locale) : '—'}</Text>
+            </View>
+          ))}
+          <View className="flex-row justify-between pt-1">
+            <Text className="font-semibold text-neutral-900 dark:text-white">{t.totalValue}</Text>
+            <Text className="font-semibold text-neutral-900 dark:text-white">
+              {formatUsd(balances.data.totalUsd, locale)}
+            </Text>
+          </View>
+        </View>
+      ) : null}
+      <Text className="text-xs text-neutral-500">{t.walletBalanceNote}</Text>
+    </Card>
+  )
+}
