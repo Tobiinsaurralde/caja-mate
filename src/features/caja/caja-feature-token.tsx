@@ -193,7 +193,9 @@ export function CajaFeatureToken() {
             )}
             <View className="flex-1">
               <Text className="text-xl font-bold text-neutral-900 dark:text-white">{data.symbol}</Text>
-              <Text className="text-neutral-500">{data.name}</Text>
+              {data.name.toLowerCase() !== data.symbol.toLowerCase() ? (
+                <Text className="text-neutral-500">{data.name}</Text>
+              ) : null}
             </View>
             <View className="items-end">
               <Text className="font-semibold text-neutral-900 dark:text-white">

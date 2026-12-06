@@ -3,6 +3,7 @@ import { cn } from 'heroui-native/utils'
 import type { ComponentProps } from 'react'
 import { Pressable, Text, View } from 'react-native'
 
+import { useT } from '@/features/caja/i18n'
 import type { Theme } from '@/features/shell/data-access/use-theme'
 import { setTheme, useTheme } from '@/features/shell/data-access/use-theme'
 
@@ -16,6 +17,7 @@ const themeIcons: Record<Theme, ThemeIcon> = {
 
 export function ShellUiThemeSwitcher() {
   const { activeTheme, themes } = useTheme()
+  const { t } = useT()
 
   return (
     <View className="flex-row rounded-2xl border border-neutral-200 bg-neutral-100 p-1 dark:border-neutral-800 dark:bg-neutral-950">
@@ -27,7 +29,7 @@ export function ShellUiThemeSwitcher() {
             icon={themeIcons[theme.name]}
             isSelected={isSelected}
             key={theme.name}
-            label={theme.label}
+            label={t.themes[theme.name]}
             onPress={() => setTheme(theme.name)}
           />
         )

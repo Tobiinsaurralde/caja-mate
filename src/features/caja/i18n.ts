@@ -119,6 +119,11 @@ const es = {
   resetNetworks: 'Restaurar redes',
   networksReset: 'Redes restauradas.',
   attribution: 'Datos de CoinGecko API ·',
+  noRpcUrl: 'Sin URL de RPC.',
+  statusActive: 'Activa',
+  statusReady: 'Lista',
+  statusDisabled: 'Desactivada',
+  themes: { dark: 'Oscuro', light: 'Claro', system: 'Sistema' },
 }
 
 export type Dict = typeof es
@@ -240,6 +245,11 @@ const en: Dict = {
   resetNetworks: 'Reset networks',
   networksReset: 'Networks reset.',
   attribution: 'Data by CoinGecko API ·',
+  noRpcUrl: 'No RPC URL.',
+  statusActive: 'Active',
+  statusReady: 'Ready',
+  statusDisabled: 'Disabled',
+  themes: { dark: 'Dark', light: 'Light', system: 'System' },
 }
 
 type ReasonText = (value: number | undefined, locale: string) => string
