@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { Card } from 'heroui-native/card'
 import { ActivityIndicator, Text, View } from 'react-native'
@@ -12,6 +12,7 @@ import { arsPerUsd, usePrices } from './data-access/use-prices'
 import { useT } from './i18n'
 import { CajaUiAttribution } from './ui/caja-ui-attribution'
 import { formatArs, formatUsd } from './util/amounts'
+import { errorKind } from './util/offline'
 import { useNow } from './util/use-now'
 
 function startOfDay(ms: number) {
@@ -45,10 +46,12 @@ export function CajaFeatureClose() {
   const history = useQueries({
     queries: coins.map((coin) => ({
       queryFn: () => proxy.history(coin, fromS, toS),
+      placeholderData: keepPreviousData,
       queryKey: ['ars-history', coin, fromS, toS],
       staleTime: 300_000,
     })),
   })
+  const historyFailed = history.some((h) => h.isError) || prices.isError
   const historyByCoin = new Map(coins.map((c, i) => [c, history[i]?.data?.prices]))
 
   const otherMints = [...new Set(paid.filter((s) => s.mint && !assetForMint(cluster.id, s.mint)).map((s) => s.mint!))]
@@ -128,6 +131,9 @@ export function CajaFeatureClose() {
             </View>
           ))}
           <Text className="text-xs text-neutral-500">{t.closeNote}</Text>
+          {historyFailed ? (
+            <Text className="text-xs text-amber-700 dark:text-amber-400">{t.historyUnavailable}</Text>
+          ) : null}
         </Card>
       ) : null}
 
@@ -164,7 +170,9 @@ function WalletBalanceCard() {
       ) : balances.isLoading ? (
         <ActivityIndicator />
       ) : balances.isError ? (
-        <Text className="text-neutral-500">{t.balanceUnavailable}</Text>
+        <Text className="text-neutral-500">
+          {t.balanceUnavailable}: {t.errors[errorKind(balances.error)]}
+        </Text>
       ) : balances.data ? (
         <View className="gap-1">
           {balances.data.tokens.slice(0, 8).map((tok, i) => (

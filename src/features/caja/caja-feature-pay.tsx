@@ -20,6 +20,7 @@ import { useT } from './i18n'
 import { CajaUiAttribution } from './ui/caja-ui-attribution'
 import { CajaUiWalletBar } from './ui/caja-ui-wallet-bar'
 import { formatArs } from './util/amounts'
+import { errorKind } from './util/offline'
 import { parseTransferRequest, type TransferRequest } from './util/solana-pay'
 
 function explorerUrl(signature: string, clusterId: string, rpcUrl: string) {
@@ -74,10 +75,13 @@ export function CajaFeaturePay() {
   const asset = request ? assetForMint(cluster.id, request.splToken) : null
   const arsNow =
     request?.amount && asset && prices.data?.[asset].ars ? Number(request.amount) * prices.data[asset].ars! : null
+  const payErrorKind = pay.error && !(pay.error instanceof PayError) ? errorKind(pay.error) : null
   const payError = pay.error
     ? pay.error instanceof PayError
       ? t.payErrors[pay.error.code]
-      : t.payErrors.generic
+      : payErrorKind === 'offline' || payErrorKind === 'declined'
+        ? t.errors[payErrorKind]
+        : t.payErrors.generic
     : null
 
   return (

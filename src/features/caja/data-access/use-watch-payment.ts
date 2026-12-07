@@ -27,5 +27,6 @@ export function useWatchPayment(sale: Sale | null, notifyText: (sale: Sale) => {
     },
     queryKey: ['watch-payment', sale?.id, cluster.id],
     refetchInterval: active ? 2500 : false,
+    retry: false,
   })
 }

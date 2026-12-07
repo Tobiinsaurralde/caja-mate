@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { TokenCheck } from '../src/features/caja/data-access/proxy-client'
+import { errorKind, formatAge, quoteAgeS, quoteState } from '../src/features/caja/util/offline'
 import { decide, priceImpact, roundUpDiscount } from '../src/features/caja/util/acceptance'
 import { arsToTokenAmount, formatArs, fromBaseUnits, parseArs, toBaseUnits } from '../src/features/caja/util/amounts'
 import {
@@ -156,4 +157,35 @@ test('normalizeBalances reads the CoinGecko wallet balances shape', () => {
       ['SOL', null, 2.5],
     ],
   )
+})
+
+test('quoteState: fresh up to 2 min, stale up to 15 min, then expired', () => {
+  const now = 1_800_000_000_000
+  const at = (agoS: number) => now / 1000 - agoS
+  assert.equal(quoteState(at(30), now), 'fresh')
+  assert.equal(quoteState(at(121), now), 'stale')
+  assert.equal(quoteState(at(15 * 60), now), 'stale')
+  assert.equal(quoteState(at(15 * 60 + 1), now), 'expired')
+  assert.equal(quoteState(at(-5), now), 'fresh')
+  assert.equal(quoteAgeS(at(-5), now), 0)
+})
+
+test('formatAge picks seconds, minutes or hours', () => {
+  assert.equal(formatAge(12), '12 s')
+  assert.equal(formatAge(420), '7 min')
+  assert.equal(formatAge(3 * 3600 + 5), '3 h')
+})
+
+test('errorKind maps proxy, RPC and wallet failures', () => {
+  const withStatus = (status: number) => Object.assign(new Error('x'), { status })
+  assert.equal(errorKind(withStatus(0)), 'offline')
+  assert.equal(errorKind(withStatus(404)), 'notFound')
+  assert.equal(errorKind(withStatus(429)), 'rateLimited')
+  assert.equal(errorKind(withStatus(503)), 'unavailable')
+  assert.equal(errorKind(withStatus(530)), 'unavailable')
+  assert.equal(errorKind(new TypeError('Network request failed')), 'offline')
+  assert.equal(errorKind(new Error('fetch failed')), 'offline')
+  assert.equal(errorKind(new Error('User declined the request')), 'declined')
+  assert.equal(errorKind(new Error('boom')), 'unknown')
+  assert.equal(errorKind(null), 'unknown')
 })

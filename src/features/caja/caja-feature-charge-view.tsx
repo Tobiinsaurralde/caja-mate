@@ -15,7 +15,7 @@ import { formatArs } from './util/amounts'
 export function CajaFeatureChargeView({ sale, onDone }: { sale: Sale; onDone: () => void }) {
   const { t, locale } = useT()
   const [copied, setCopied] = useState(false)
-  useWatchPayment(sale, (s) => ({
+  const watch = useWatchPayment(sale, (s) => ({
     body: t.notifyBody(s.amount, s.symbol, formatArs(s.ars, locale)),
     title: t.notifyTitle,
   }))
@@ -44,6 +44,11 @@ export function CajaFeatureChargeView({ sale, onDone }: { sale: Sale; onDone: ()
             <ActivityIndicator />
             <Text className="text-neutral-600 dark:text-neutral-300">{t.waiting}</Text>
           </View>
+          {watch.isError ? (
+            <Text accessibilityLiveRegion="polite" className="text-center text-sm text-amber-700 dark:text-amber-400">
+              {t.watchOffline}
+            </Text>
+          ) : null}
         </>
       )}
       <View className="w-full gap-3">

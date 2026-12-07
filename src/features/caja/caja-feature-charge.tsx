@@ -18,6 +18,7 @@ import { CajaUiWalletBar } from './ui/caja-ui-wallet-bar'
 import { arsToTokenAmount, formatArs, parseArs } from './util/amounts'
 import { ensureNotifications } from './util/notify'
 import { createReference, encodeTransferRequest } from './util/solana-pay'
+import { errorKind, formatAge, quoteAgeS, quoteState } from './util/offline'
 import { useNow } from './util/use-now'
 
 const RESUME_WINDOW_MS = 30 * 60 * 1000
@@ -35,11 +36,13 @@ export function CajaFeatureCharge() {
   const available = assetsFor(cluster.id)
   const [asset, setAsset] = useState<PayAsset>('usdc')
   const selected = available.includes(asset) ? asset : available[0]
-  const { rate, quote, marginPct, isError, refetch } = useArsRate(selected)
+  const { rate, quote, marginPct, isError, isFetching, error, refetch } = useArsRate(selected)
   const ars = parseArs(input)
   const info = ASSETS[selected]
-  const amount = ars && rate ? arsToTokenAmount(ars, rate, info.decimals) : null
   const now = useNow(5000)
+  const freshness = quote ? quoteState(quote.updatedAt, now) : null
+  const canPrice = !!rate && freshness !== 'expired'
+  const amount = ars && rate && canPrice ? arsToTokenAmount(ars, rate, info.decimals) : null
 
   const [seenSaleParam, setSeenSaleParam] = useState<string | undefined>(undefined)
   if (params.sale !== seenSaleParam) {
@@ -66,7 +69,7 @@ export function CajaFeatureCharge() {
   }, [])
 
   function createCharge() {
-    if (!account || !ars || !rate || !amount) return
+    if (!account || !ars || !rate || !amount || !canPrice) return
     const reference = createReference()
     const splToken = mintFor(cluster.id, selected)
     const url = encodeTransferRequest({
@@ -114,7 +117,7 @@ export function CajaFeatureCharge() {
     )
   }
 
-  const age = quote ? Math.max(0, Math.round(now / 1000 - quote.updatedAt)) : 0
+  const age = formatAge(quote ? quoteAgeS(quote.updatedAt, now) : 0)
 
   return (
     <ShellUiPage>
@@ -153,18 +156,28 @@ export function CajaFeatureCharge() {
           <Text className="text-3xl font-bold text-blue-600 dark:text-blue-400">
             {amount ?? '—'} {info.symbol}
           </Text>
-          {isError ? (
-            <View className="flex-row items-center gap-2">
-              <Text className="flex-1 text-red-600">{t.pricesError}</Text>
-              <Button onPress={() => void refetch()} size="sm" variant="secondary">
-                {t.retry}
-              </Button>
-            </View>
-          ) : rate ? (
+          {rate ? (
             <Text className="text-sm text-neutral-600 dark:text-neutral-300">
               {t.rateLine(info.symbol, formatArs(rate, locale), age)}
               {marginPct ? ` · ${t.marginLine(marginPct)}` : ''}
             </Text>
+          ) : null}
+          {isError || freshness === 'expired' ? (
+            <View className="flex-row items-center gap-2 pt-1">
+              <Text
+                accessibilityLiveRegion="polite"
+                className={`flex-1 text-sm ${freshness === 'stale' || freshness === 'fresh' ? 'text-amber-700 dark:text-amber-400' : 'text-red-600'}`}
+              >
+                {freshness === 'expired'
+                  ? t.quoteExpired
+                  : quote
+                    ? t.offlineQuote(age)
+                    : `${t.pricesError} ${t.errors[errorKind(error)]}`}
+              </Text>
+              <Button isDisabled={isFetching} onPress={() => void refetch()} size="sm" variant="secondary">
+                {t.retry}
+              </Button>
+            </View>
           ) : null}
         </View>
         {cluster.id !== 'solana:mainnet' ? <Text className="text-xs text-neutral-500">{t.devnetNote}</Text> : null}

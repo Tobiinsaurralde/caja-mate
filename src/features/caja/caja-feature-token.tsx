@@ -13,11 +13,12 @@ import { ActivityIndicator, Image, Text, TextInput, View } from 'react-native'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { addSale, useSettings } from './data-access/caja-store'
-import { ProxyError, proxy } from './data-access/proxy-client'
+import { proxy } from './data-access/proxy-client'
 import { arsPerUsd, usePrices } from './data-access/use-prices'
 import { useT } from './i18n'
 import { CajaUiAttribution } from './ui/caja-ui-attribution'
 import { decide } from './util/acceptance'
+import { errorKind } from './util/offline'
 import { arsToTokenAmount, formatArs, formatNumber, formatUsd, parseArs } from './util/amounts'
 import { createReference, encodeTransferRequest, isAddress } from './util/solana-pay'
 
@@ -177,9 +178,18 @@ export function CajaFeatureToken() {
 
       {token.isError ? (
         <Card className="p-5">
-          <Text className="text-red-600">
-            {token.error instanceof ProxyError && token.error.status === 404 ? t.tokenNotFound : t.tokenError}
-          </Text>
+          <View className="gap-3">
+            <Text accessibilityLiveRegion="polite" className="text-red-600">
+              {errorKind(token.error) === 'notFound'
+                ? t.tokenNotFound
+                : `${t.tokenError} ${t.errors[errorKind(token.error)]}`}
+            </Text>
+            {errorKind(token.error) !== 'notFound' ? (
+              <Button onPress={() => void token.refetch()} size="sm" variant="secondary">
+                {t.retry}
+              </Button>
+            ) : null}
+          </View>
         </Card>
       ) : null}
 

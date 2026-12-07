@@ -3,6 +3,8 @@ import type { SolanaClusterId } from '@wallet-ui/react-native-kit'
 import { atom } from 'nanostores'
 import { createMMKV } from 'react-native-mmkv'
 
+import type { Prices } from './proxy-client'
+
 export type Lang = 'es' | 'en'
 
 export interface Settings {
@@ -45,9 +47,14 @@ const DEFAULT_SETTINGS: Settings = { lang: 'es', marginPct: 0, merchantName: '' 
 
 export const $settings = atom<Settings>({ ...DEFAULT_SETTINGS, ...load<Partial<Settings>>('settings', {}) })
 export const $sales = atom<Sale[]>(load<Sale[]>('sales', []))
+/** Last CoinGecko quote that reached the phone, so the shop still sees a price offline. */
+export const $lastPrices = atom<Prices | null>(load<Prices | null>('last-prices', null))
 
 $settings.subscribe((v) => storage.set('settings', JSON.stringify(v)))
 $sales.subscribe((v) => storage.set('sales', JSON.stringify(v.slice(0, 500))))
+$lastPrices.subscribe((v) => {
+  if (v) storage.set('last-prices', JSON.stringify(v))
+})
 
 export function updateSettings(patch: Partial<Settings>) {
   $settings.set({ ...$settings.get(), ...patch })
