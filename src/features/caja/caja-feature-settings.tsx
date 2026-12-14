@@ -11,12 +11,11 @@ import { Pressable, Text, View } from 'react-native'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
 import { WalletFeatureBalance } from '@/features/wallet/wallet-feature-balance'
-import { CajaChargeSeekerBadge, useSeekerIdentity } from './caja-feature-charge-seeker'
+import { CajaChargeSeekerBadge, useCobroT, useSeekerIdentity } from './caja-feature-charge-seeker'
 import { PROXY_URL } from './config'
 import { type Lang, updateSettings, useSettings } from './data-access/caja-store'
 import { ProxyError, proxy } from './data-access/proxy-client'
 import { useT } from './i18n'
-import { useCobroT } from './i18n-cobro'
 import { CajaUiWalletBar } from './ui/caja-ui-wallet-bar'
 
 const LANGS: { id: Lang; label: string }[] = [

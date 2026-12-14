@@ -1,5 +1,3 @@
-import { useT } from './i18n'
-
 export interface ReceiptData {
   merchant: string
   ars: string
@@ -69,8 +67,3 @@ const en: typeof es = {
 }
 
 export const cobroText = { en, es }
-
-export function useCobroT() {
-  const { lang, locale } = useT()
-  return { c: cobroText[lang], locale }
-}

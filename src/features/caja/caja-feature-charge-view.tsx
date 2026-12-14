@@ -7,11 +7,16 @@ import { useState } from 'react'
 import { ActivityIndicator, Share, Text, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 
-import { CajaChargePayee, CajaChargeSeekerBadge, txExplorerUrl, useSeekerIdentity } from './caja-feature-charge-seeker'
+import {
+  CajaChargePayee,
+  CajaChargeSeekerBadge,
+  txExplorerUrl,
+  useCobroT,
+  useSeekerIdentity,
+} from './caja-feature-charge-seeker'
 import { removeSale, type Sale } from './data-access/caja-store'
 import { useWatchPayment } from './data-access/use-watch-payment'
 import { useT } from './i18n'
-import { useCobroT } from './i18n-cobro'
 import { formatArs } from './util/amounts'
 import { parseTransferRequest } from './util/solana-pay'
 

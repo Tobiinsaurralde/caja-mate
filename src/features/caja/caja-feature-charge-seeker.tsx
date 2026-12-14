@@ -9,9 +9,15 @@ import { Text, View } from 'react-native'
 
 import { mainnetRpc } from '@/features/wallet/data-access/mainnet-rpc'
 import { SEEKER_PREVIEW_ADDRESS } from './config'
-import { useCobroT } from './i18n-cobro'
+import { useT } from './i18n'
+import { cobroText } from './i18n-cobro'
 
 const HOUR_MS = 60 * 60 * 1000
+
+export function useCobroT() {
+  const { lang, locale } = useT()
+  return { c: cobroText[lang], locale }
+}
 
 /** Primary .skr name and Genesis Token of the shop's wallet. Both live on mainnet whatever cluster charges. */
 export function useSeekerIdentity(wallet: string | null | undefined) {
