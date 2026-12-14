@@ -7,8 +7,12 @@ export interface Env extends FaucetEnv {
 
 const DEFAULT_BASE = 'https://pro-api.coingecko.com/api/v3'
 const BASE58_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
-const HISTORY_COINS = new Set(['usd-coin', 'tether', 'solana'])
-const MAX_HISTORY_RANGE_S = 3 * 24 * 3600
+const HISTORY_COINS = new Set(['usd-coin', 'tether', 'solana', 'seeker'])
+const DAY_S = 24 * 3600
+// usd-coin gets a month so Cierre can show the peso's devaluation; the others stay short to save API credits.
+const MAX_HISTORY_DAYS: Record<string, number> = { 'usd-coin': 31 }
+const DEFAULT_HISTORY_DAYS = 3
+const COINGECKO_COIN_ID = /^[a-z0-9-]{1,100}$/
 
 export class HttpError extends Error {
   constructor(
@@ -84,7 +88,8 @@ async function route(req: Request, env: Env, ctx?: Ctx): Promise<Response> {
     if (!Number.isFinite(from) || !Number.isFinite(to) || from <= 0 || to <= from) {
       throw new HttpError(400, 'from and to must be unix seconds with from < to')
     }
-    if (to - from > MAX_HISTORY_RANGE_S) throw new HttpError(400, 'range too long (max 3 days)')
+    const maxDays = MAX_HISTORY_DAYS[id] ?? DEFAULT_HISTORY_DAYS
+    if (to - from > maxDays * DAY_S) throw new HttpError(400, `range too long (max ${maxDays} days)`)
     return cached(req, ctx, 300, () => history(env, id, from, to))
   }
 
@@ -156,12 +161,15 @@ const num = (v: unknown): number | null => {
 }
 
 async function token(env: Env, mint: string) {
-  const [info, pools, price] = await Promise.all([
-    cg<TokenInfoResponse>(env, `/onchain/networks/solana/tokens/${mint}/info`),
-    cg<PoolsResponse>(env, `/onchain/networks/solana/tokens/${mint}/pools?page=1`).catch(() => ({ data: [] })),
-    cg<TokenPriceResponse>(env, `/onchain/simple/networks/solana/token_price/${mint}`).catch(() => null),
-  ])
+  const poolsP = cg<PoolsResponse>(env, `/onchain/networks/solana/tokens/${mint}/pools?page=1`).catch(() => ({
+    data: [],
+  }))
+  const priceP = cg<TokenPriceResponse>(env, `/onchain/simple/networks/solana/token_price/${mint}`).catch(() => null)
+  const info = await cg<TokenInfoResponse>(env, `/onchain/networks/solana/tokens/${mint}/info`)
   const a = info.data.attributes
+  const [pools, price, categories] = await Promise.all([poolsP, priceP, coinCategories(env, a.coingecko_coin_id)])
+  const onchainPrice = num(price?.data.attributes.token_prices[mint] ?? null)
+  const priceUsd = onchainPrice ?? (await coinPriceUsd(env, a.coingecko_coin_id))
   const poolList = pools.data
     .map((p) => ({
       address: p.attributes.address,
@@ -172,6 +180,7 @@ async function token(env: Env, mint: string) {
     .sort((x, y) => y.reserveUsd - x.reserveUsd)
   const honeypot = a.is_honeypot === true || a.is_honeypot === 'yes' || a.is_honeypot === 'true'
   return {
+    categories,
     coingeckoCoinId: a.coingecko_coin_id,
     decimals: a.decimals,
     freezeAuthority: authority(a.freeze_authority),
@@ -184,10 +193,36 @@ async function token(env: Env, mint: string) {
     mintAuthority: authority(a.mint_authority),
     name: a.name,
     pools: poolList.slice(0, 5),
-    priceUsd: num(price?.data.attributes.token_prices[mint] ?? null),
+    priceUsd,
     symbol: a.symbol,
     top10HoldersPct: num(a.holders?.distribution_percentage?.top_10),
     totalReserveUsd: poolList.reduce((s, p) => s + p.reserveUsd, 0),
+  }
+}
+
+/** CoinGecko categories of the coin behind a mint (e.g. "Stablecoins", "Tokenized Stocks"); null when unknown. */
+async function coinCategories(env: Env, coinId: string | null): Promise<string[] | null> {
+  if (!coinId || !COINGECKO_COIN_ID.test(coinId)) return null
+  try {
+    const coin = await cg<{ categories?: unknown }>(
+      env,
+      `/coins/${coinId}?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false`,
+    )
+    if (!Array.isArray(coin.categories)) return null
+    return coin.categories.filter((c): c is string => typeof c === 'string' && c.length > 0)
+  } catch {
+    return null
+  }
+}
+
+/** Aggregated USD price of a CoinGecko coin, for when the on-chain token price is missing. */
+async function coinPriceUsd(env: Env, coinId: string | null): Promise<number | null> {
+  if (!coinId || !COINGECKO_COIN_ID.test(coinId)) return null
+  try {
+    const data = await cg<SimplePrice>(env, `/simple/price?ids=${coinId}&vs_currencies=usd`)
+    return num(data[coinId]?.usd)
+  } catch {
+    return null
   }
 }
 

@@ -32,34 +32,53 @@ export class FaucetError extends Error {
 const LAMPORTS_PER_SOL = 1_000_000_000n
 const DEFAULT_DRIP = 200_000_000n
 const ENOUGH_ALREADY = LAMPORTS_PER_SOL
-const COOLDOWN_S = 24 * 3600
-const memoryCooldown = new Map<string, number>()
+const WINDOW_MS = 24 * 3600 * 1000
+// Fake Wallet makes a fresh keypair per connection, so one judge on one network may need a few addresses.
+export const DRIPS_PER_IP = 3
+export const DRIPS_PER_ADDRESS = 1
+const memoryDrips = new Map<string, number[]>()
 
-async function onCooldown(key: string): Promise<boolean> {
+const cacheKey = (key: string) => `https://faucet.drips/${key}`
+
+/** Drip times (unix ms) for `key` within the last 24 h. */
+async function recentDrips(key: string, now: number): Promise<number[]> {
   const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default
-  if (cache) return !!(await cache.match(`https://faucet.cooldown/${key}`))
-  const until = memoryCooldown.get(key)
-  return until !== undefined && until > Date.now()
+  let stamps: unknown = memoryDrips.get(key) ?? []
+  if (cache) {
+    const hit = await cache.match(cacheKey(key))
+    stamps = hit ? await hit.json().catch(() => []) : []
+  }
+  return Array.isArray(stamps) ? stamps.filter((t): t is number => typeof t === 'number' && t > now - WINDOW_MS) : []
 }
 
-async function startCooldown(key: string): Promise<void> {
+async function saveDrips(key: string, stamps: number[]): Promise<void> {
   const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default
   if (cache) {
     await cache.put(
-      `https://faucet.cooldown/${key}`,
-      new Response('1', { headers: { 'cache-control': `max-age=${COOLDOWN_S}` } }),
+      cacheKey(key),
+      new Response(JSON.stringify(stamps), { headers: { 'cache-control': `max-age=${WINDOW_MS / 1000}` } }),
     )
     return
   }
-  memoryCooldown.set(key, Date.now() + COOLDOWN_S * 1000)
+  memoryDrips.set(key, stamps)
+}
+
+export async function checkDripLimits(to: string, clientIp: string | null, now = Date.now()): Promise<void> {
+  if ((await recentDrips(`addr:${to}`, now)).length >= DRIPS_PER_ADDRESS)
+    throw new FaucetError(429, 'this wallet already received test SOL today')
+  if (clientIp && (await recentDrips(`ip:${clientIp}`, now)).length >= DRIPS_PER_IP)
+    throw new FaucetError(429, `this network already received test SOL ${DRIPS_PER_IP} times today`)
+}
+
+export async function recordDrip(to: string, clientIp: string | null, now = Date.now()): Promise<void> {
+  for (const key of [`addr:${to}`, ...(clientIp ? [`ip:${clientIp}`] : [])]) {
+    await saveDrips(key, [...(await recentDrips(key, now)), now])
+  }
 }
 
 export async function drip(env: FaucetEnv, to: string, clientIp: string | null) {
   if (!env.DEVNET_FAUCET_KEY) throw new FaucetError(503, 'faucet is not configured')
-  const keys = [`addr:${to}`, ...(clientIp ? [`ip:${clientIp}`] : [])]
-  for (const k of keys) {
-    if (await onCooldown(k)) throw new FaucetError(429, 'already received test SOL today')
-  }
+  await checkDripLimits(to, clientIp)
 
   const rpc = createSolanaRpc(devnet(env.DEVNET_RPC_URL ?? 'https://api.devnet.solana.com'))
   const amount = env.FAUCET_LAMPORTS ? BigInt(env.FAUCET_LAMPORTS) : DEFAULT_DRIP
@@ -86,6 +105,6 @@ export async function drip(env: FaucetEnv, to: string, clientIp: string | null) 
   const signature = await rpc
     .sendTransaction(getBase64EncodedWireTransaction(signed), { encoding: 'base64', preflightCommitment: 'confirmed' })
     .send()
-  for (const k of keys) await startCooldown(k)
+  await recordDrip(to, clientIp)
   return { lamports: amount.toString(), signature }
 }

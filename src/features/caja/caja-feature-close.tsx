@@ -10,8 +10,10 @@ import { type Sale, useSales } from './data-access/caja-store'
 import { proxy } from './data-access/proxy-client'
 import { arsPerUsd, usePrices } from './data-access/use-prices'
 import { useT } from './i18n'
+import { datosText } from './i18n-datos'
 import { CajaUiAttribution } from './ui/caja-ui-attribution'
 import { formatArs, formatUsd } from './util/amounts'
+import { DOLLAR_WINDOW_DAYS, devaluation, dollarSaved } from './util/dollar-saved'
 import { errorKind } from './util/offline'
 import { useNow } from './util/use-now'
 
@@ -137,6 +139,7 @@ export function CajaFeatureClose() {
         </Card>
       ) : null}
 
+      <DollarSavedCard now={now} />
       <WalletBalanceCard />
       <CajaUiAttribution />
     </ShellUiPage>
@@ -149,6 +152,75 @@ function Stat({ label, value }: { label: string; value: string }) {
       <Text className="text-neutral-500">{label}</Text>
       <Text className="text-2xl font-bold text-neutral-900 dark:text-white">{value}</Text>
     </View>
+  )
+}
+
+const HOUR_S = 3600
+
+function DollarSavedCard({ now }: { now: number }) {
+  const { t, locale, lang } = useT()
+  const td = datosText[lang]
+  const { cluster } = useAppCluster()
+  const sales = useSales()
+  const prices = usePrices()
+  // Hour-aligned window so the proxy and CoinGecko caches are reused all hour.
+  const toS = Math.ceil(now / 1000 / HOUR_S) * HOUR_S
+  const fromS = toS - DOLLAR_WINDOW_DAYS * 24 * HOUR_S
+  const history = useQuery({
+    placeholderData: keepPreviousData,
+    queryFn: () => proxy.history('usd-coin', fromS, toS),
+    queryKey: ['ars-history', 'usd-coin', fromS, toS],
+    staleTime: 3_600_000,
+  })
+  const summary = dollarSaved(
+    sales,
+    cluster.id,
+    { usdc: prices.data?.usdc.ars ?? null, usdt: prices.data?.usdt.ars ?? null },
+    now,
+  )
+  const deval = devaluation(history.data?.prices, prices.data?.usdc.ars ?? null)
+
+  return (
+    <Card className="gap-3 p-5">
+      <View className="gap-0.5">
+        <Card.Title className="text-lg font-bold">{td.dollarTitle}</Card.Title>
+        <Text className="text-neutral-500">
+          {td.dollarPeriod}
+          {summary.count ? ` · ${td.dollarSales(summary.count)}` : ''}
+        </Text>
+      </View>
+      {summary.count === 0 ? (
+        <Text className="text-neutral-600 dark:text-neutral-300">{td.dollarNoSales}</Text>
+      ) : (
+        <View className="gap-3">
+          <View className="flex-row gap-3">
+            <Stat label={td.dollarCharged} value={formatArs(summary.chargedArs, locale)} />
+            <Stat
+              label={td.dollarNow}
+              value={summary.worthNowArs !== null ? formatArs(summary.worthNowArs, locale) : '—'}
+            />
+          </View>
+          {summary.savedArs !== null ? (
+            <Text className={`text-lg font-semibold ${summary.savedArs >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+              {td.dollarSaved(summary.savedArs, locale)}
+            </Text>
+          ) : null}
+        </View>
+      )}
+      {history.isLoading ? (
+        <ActivityIndicator />
+      ) : deval ? (
+        <Text className="text-neutral-700 dark:text-neutral-200">
+          {td.devaluation(deval.pct, deval.from, deval.to, locale)}
+        </Text>
+      ) : (
+        <Text className="text-xs text-amber-700 dark:text-amber-400">
+          {td.devaluationUnavailable}
+          {history.isError ? ` ${t.errors[errorKind(history.error)]}` : ''}
+        </Text>
+      )}
+      <Text className="text-xs text-neutral-500">{td.dollarNote}</Text>
+    </Card>
   )
 }
 
