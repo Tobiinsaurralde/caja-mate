@@ -16,7 +16,7 @@ import {
 } from '../src/features/caja/util/solana-pay'
 
 const MERCHANT = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
-const PAYER = '7nBGAGsWZZ4qt8TRZypsv9jTm77vVKSRx6ZCEGMegtdu' as Address
+const PAYER = '4ExKes26yJZtBzwciqQAqnPBfATnvdY3CCAcS2BXy3Sr' as Address
 const MEMO_V2 = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'
 const SYSTEM = '11111111111111111111111111111111'
 const TOKEN = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
