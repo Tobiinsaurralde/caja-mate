@@ -34,6 +34,20 @@ function explorerUrl(signature: string, clusterId: string, rpcUrl: string) {
   return `https://explorer.solana.com/tx/${signature}?cluster=${clusterId.replace('solana:', '')}`
 }
 
+// The MWA native module gives up on the wallet after its own fixed client timeout; React Native puts
+// its reject code ("Timed out waiting for response") in `code` and the Java TimeoutException in `message`.
+function isWalletTimeout(e: unknown): boolean {
+  if (!(e instanceof Error)) return false
+  const code = (e as { code?: unknown }).code
+  return /timed out waiting for response|TimeoutException/i.test(`${String(code ?? '')} ${e.message}`)
+}
+
+/** Failures that signing again can fix: not our own validation errors, not a cancel in the wallet. */
+function canRetry(e: unknown): boolean {
+  if (!e || e instanceof PayError || e instanceof SwapError) return false
+  return errorKind(e) !== 'declined'
+}
+
 export function CajaFeaturePay() {
   const { t, locale } = useT()
   const wallet = useMobileWallet()
@@ -98,12 +112,15 @@ export function CajaFeaturePay() {
   const arsNow =
     request?.amount && asset && prices.data?.[asset].ars ? Number(request.amount) * prices.data[asset].ars! : null
   const payErrorKind = pay.error && !(pay.error instanceof PayError) ? errorKind(pay.error) : null
+  const s = swapStrings(locale)
   const payError = pay.error
     ? pay.error instanceof PayError
       ? t.payErrors[pay.error.code]
-      : payErrorKind === 'offline' || payErrorKind === 'declined'
-        ? t.errors[payErrorKind]
-        : t.payErrors.generic
+      : isWalletTimeout(pay.error)
+        ? s.walletTimeout
+        : payErrorKind === 'offline' || payErrorKind === 'declined'
+          ? t.errors[payErrorKind]
+          : t.payErrors.generic
     : null
   const paidSignature = pay.data ?? swapPay.data
   const canSwap =
@@ -150,6 +167,7 @@ export function CajaFeaturePay() {
             </Button>
           )}
           {payError ? <Text className="text-red-600">{payError}</Text> : null}
+          {canRetry(pay.error) ? <Text className="text-neutral-600 dark:text-neutral-300">{s.retryHint}</Text> : null}
           {canSwap && !paidSignature ? (
             <SwapOption
               error={swapPay.error}
@@ -281,6 +299,7 @@ function SwapOption({
       const m = s.swapErrors[e.code]
       return typeof m === 'function' ? m(e.value ?? 0) : m
     }
+    if (isWalletTimeout(e)) return s.walletTimeout
     const kind = errorKind(e)
     return kind === 'offline' || kind === 'declined' ? t.errors[kind] : t.payErrors.generic
   }
@@ -341,6 +360,7 @@ function SwapOption({
         </View>
       ) : null}
       {error ? <Text className="text-red-600">{errorText(error)}</Text> : null}
+      {canRetry(error) ? <Text className="text-neutral-600 dark:text-neutral-300">{s.retryHint}</Text> : null}
     </View>
   )
 }

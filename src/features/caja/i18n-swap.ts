@@ -15,6 +15,8 @@ const es = {
   swapPay: (symbol: string) => `Firmar y pagar con ${symbol}`,
   swapNotAccepted: 'Este token no pasa el chequeo de riesgo:',
   swapNoPrice: 'CoinGecko no tiene precio para este token.',
+  walletTimeout: 'La wallet tardó demasiado en responder y el pago no salió.',
+  retryHint: 'Tocá «Firmar y pagar» de nuevo. Si la wallet pregunta si enviar la transacción, aceptá enseguida.',
   swapErrors: {
     'insufficient-sol': 'No te alcanza el SOL para la comisión de red.',
     'insufficient-token': 'No tenés suficiente de ese token (contando el deslizamiento).',
@@ -39,6 +41,8 @@ const en: typeof es = {
   swapPay: (symbol) => `Sign and pay with ${symbol}`,
   swapNotAccepted: 'This token fails the risk check:',
   swapNoPrice: 'CoinGecko has no price for this token.',
+  walletTimeout: 'The wallet took too long to answer and the payment was not sent.',
+  retryHint: 'Tap "Sign and pay" again. If the wallet asks whether to send the transaction, confirm right away.',
   swapErrors: {
     'insufficient-sol': 'Not enough SOL for the network fee.',
     'insufficient-token': 'Not enough of that token (slippage included).',
