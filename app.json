@@ -61,6 +61,25 @@
         {
           "color": "#0F766E"
         }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "CajaDeHoy",
+              "label": "Caja de hoy",
+              "description": "Lo cobrado hoy en pesos y un atajo para cobrar",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "previewImage": "./assets/images/widget-preview.png",
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
       ]
     ],
     "scheme": "caja-mate",
