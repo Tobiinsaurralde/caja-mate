@@ -12,17 +12,33 @@ import { createReference } from '../src/features/caja/util/solana-pay'
 const PROXY = process.env.PROXY_URL ?? 'https://caja-mate-proxy.vercel.app'
 const RPC = process.env.RPC_URL ?? 'https://api.mainnet-beta.solana.com'
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
-const [payer = 'MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa', inputMint = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', amount = '1.23', merchant = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'] =
-  process.argv.slice(2)
+const [
+  payer = 'MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa',
+  inputMint = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+  amount = '1.23',
+  merchant = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM',
+] = process.argv.slice(2)
 
 async function main() {
-  const client = createSolanaClient({ id: 'solana:mainnet', label: 'Mainnet', url: RPC, urlWs: RPC.replace('https', 'wss') } as never)
+  const client = createSolanaClient({
+    id: 'solana:mainnet',
+    label: 'Mainnet',
+    url: RPC,
+    urlWs: RPC.replace('https', 'wss'),
+  } as never)
   const [token, prices] = await Promise.all([
     fetch(`${PROXY}/v1/token/${inputMint}`).then((r) => r.json()),
     fetch(`${PROXY}/v1/prices`).then((r) => r.json()),
   ])
   const reference = createReference()
-  const request = { amount, label: 'Kiosco Mate', recipient: merchant, reference: [reference], splToken: USDC }
+  const request = {
+    amount,
+    label: 'Kiosco Mate',
+    message: null,
+    recipient: merchant,
+    reference: [reference],
+    splToken: USDC,
+  }
   console.log('request', request)
   console.log('coingecko', { inPriceUsd: token.priceUsd, symbol: token.symbol, usdcUsd: prices.usdc.usd })
 
@@ -44,12 +60,22 @@ async function main() {
   })
 
   const { value: blockhash } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
-  const message = await buildSwapPaymentMessage({ blockhash, client, prepared, request, signer: createNoopSigner(address(payer)) })
+  const message = await buildSwapPaymentMessage({
+    blockhash,
+    client,
+    prepared,
+    request,
+    signer: createNoopSigner(address(payer)),
+  })
   const tx = compileTransaction(message)
   const wire = getBase64EncodedWireTransaction(tx)
   console.log('tx bytes', Buffer.from(wire, 'base64').length)
 
-  const [merchantAta] = await findAssociatedTokenPda({ mint: address(USDC), owner: address(merchant), tokenProgram: prepared.outTokenProgram })
+  const [merchantAta] = await findAssociatedTokenPda({
+    mint: address(USDC),
+    owner: address(merchant),
+    tokenProgram: prepared.outTokenProgram,
+  })
   const before = await client.rpc
     .getTokenAccountBalance(merchantAta, { commitment: 'confirmed' })
     .send()
@@ -67,9 +93,9 @@ async function main() {
   const v = sim.value
   const post = v.accounts?.[0] as { data?: { parsed?: { info?: { tokenAmount?: { amount: string } } } } } | null
   const after = BigInt(post?.data?.parsed?.info?.tokenAmount?.amount ?? '0')
-  const staticKeys = (message as unknown as { instructions: { accounts?: { address: string }[] }[] }).instructions.flatMap(
-    (ix) => (ix.accounts ?? []).map((a) => a.address),
-  )
+  const staticKeys = (
+    message as unknown as { instructions: { accounts?: { address: string }[] }[] }
+  ).instructions.flatMap((ix) => (ix.accounts ?? []).map((a) => a.address))
   console.log('simulation', {
     err: v.err,
     merchantAta,

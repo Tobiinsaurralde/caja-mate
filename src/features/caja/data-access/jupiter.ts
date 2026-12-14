@@ -219,7 +219,11 @@ export async function prepareSwap(p: {
   } else {
     if (lamports < FEE_RESERVE_LAMPORTS) throw new SwapError('insufficient-sol')
     const { value } = await p.client.rpc
-      .getTokenAccountsByOwner(p.payer, { mint: address(p.inputMint) }, { commitment: 'confirmed', encoding: 'jsonParsed' })
+      .getTokenAccountsByOwner(
+        p.payer,
+        { mint: address(p.inputMint) },
+        { commitment: 'confirmed', encoding: 'jsonParsed' },
+      )
       .send()
     const held = value.reduce(
       (s, a) => s + BigInt((a.account.data.parsed.info as { tokenAmount: { amount: string } }).tokenAmount.amount),
@@ -227,7 +231,14 @@ export async function prepareSwap(p: {
     )
     if (held < maxIn) throw new SwapError('insufficient-token')
   }
-  return { inDecimals: inMint.decimals, maxIn, outDecimals: outMint.decimals, outTokenProgram: outMint.tokenProgram, quote, spread }
+  return {
+    inDecimals: inMint.decimals,
+    maxIn,
+    outDecimals: outMint.decimals,
+    outTokenProgram: outMint.tokenProgram,
+    quote,
+    spread,
+  }
 }
 
 /**

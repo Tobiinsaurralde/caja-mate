@@ -43,12 +43,38 @@ export async function findPayment(client: SolanaClient, q: PaymentQuery): Promis
     if (!tx || tx.meta?.err) continue
     const ixs = tx.transaction.message.instructions as unknown as ParsedIx[]
     const blockTime = tx.blockTime === null ? null : Number(tx.blockTime)
-    const ok = await matches(ixs, q, expected)
+    const ok =
+      (await matches(ixs, q, expected)) ||
+      (!!q.mint && tokenBalanceDelta(tx.meta as unknown as BalanceMeta, q.mint, q.recipient) >= expected)
     const found = { blockTime, signature: s.signature, valid: ok }
     if (ok) return found
     invalid ??= found
   }
   return invalid
+}
+
+interface TokenBalance {
+  accountIndex: number
+  mint: string
+  owner?: string
+  uiTokenAmount: { amount: string }
+}
+
+export interface BalanceMeta {
+  preTokenBalances?: TokenBalance[] | null
+  postTokenBalances?: TokenBalance[] | null
+}
+
+/**
+ * Net change of `owner`'s `mint` balance in a transaction. Swap payments land through an inner
+ * transfer, so the top-level instructions alone cannot show them.
+ */
+export function tokenBalanceDelta(meta: BalanceMeta | null | undefined, mint: string, owner: string): bigint {
+  const sum = (list: TokenBalance[] | null | undefined) =>
+    (list ?? [])
+      .filter((b) => b.mint === mint && b.owner === owner)
+      .reduce((s, b) => s + BigInt(b.uiTokenAmount.amount), 0n)
+  return sum(meta?.postTokenBalances) - sum(meta?.preTokenBalances)
 }
 
 async function matches(ixs: ParsedIx[], q: PaymentQuery, expected: bigint): Promise<boolean> {
