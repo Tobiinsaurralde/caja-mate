@@ -37,6 +37,37 @@ export interface Decision {
   discount: number
   reasons: Reason[]
   mainPool: PoolSummary | null
+  issuer: Issuer | null
+}
+
+/** `categories` comes from proxies newer than v0.1.0; older ones omit it. */
+export type TokenWithCategories = TokenCheck & { categories?: string[] | null }
+
+export type IssuerKind = 'stablecoin' | 'tokenizedStock'
+
+export interface Issuer {
+  kind: IssuerKind
+  /** Issuer or programme named in CoinGecko's categories, e.g. "xStocks". */
+  programme: string | null
+}
+
+const PROGRAMMES: [RegExp, string][] = [[/xstocks/i, 'xStocks']]
+
+/**
+ * A known issuer: GeckoTerminal verified the token and CoinGecko files it as a stablecoin or tokenized stock.
+ * Their freeze authority is a compliance tool, so it warns instead of blocking.
+ */
+export function identifiedIssuer(token: TokenWithCategories): Issuer | null {
+  if (token.gtVerified !== true || !token.coingeckoCoinId || !token.categories?.length) return null
+  const has = (re: RegExp) => token.categories!.some((c) => re.test(c))
+  const kind: IssuerKind | null = has(/stablecoin/i)
+    ? 'stablecoin'
+    : has(/tokeni[sz]ed stock/i)
+      ? 'tokenizedStock'
+      : null
+  if (!kind) return null
+  const programme = PROGRAMMES.find(([re]) => has(re))?.[1] ?? null
+  return { kind, programme }
 }
 
 /** Constant-product price impact of selling `saleUsd` into a pool whose two sides total `reserveUsd`. */
@@ -50,11 +81,12 @@ export function roundUpDiscount(d: number): number {
   return Math.max(DISCOUNT_STEP, steps * DISCOUNT_STEP)
 }
 
-export function decide(token: TokenCheck, saleUsd: number): Decision {
+export function decide(token: TokenWithCategories, saleUsd: number): Decision {
   const reasons: Reason[] = []
   const mainPool = token.pools[0] ?? null
+  const issuer = identifiedIssuer(token)
 
-  if (token.freezeAuthority) reasons.push({ code: 'freezeAuthority', kind: 'block' })
+  if (token.freezeAuthority) reasons.push({ code: 'freezeAuthority', kind: issuer ? 'warn' : 'block' })
   if (token.isHoneypot) reasons.push({ code: 'honeypot', kind: 'block' })
 
   if (!mainPool) reasons.push({ code: 'noPool', kind: 'block' })
@@ -80,7 +112,10 @@ export function decide(token: TokenCheck, saleUsd: number): Decision {
   let discount = 0
   if (mainPool && mainPool.reserveUsd > 0) {
     discount = roundUpDiscount(
-      priceImpact(saleUsd, mainPool.reserveUsd) + SWAP_FEE + (token.mintAuthority ? MINT_AUTHORITY_EXTRA : 0),
+      // An identified issuer mints against reserves, so its mint authority is not a dilution risk.
+      priceImpact(saleUsd, mainPool.reserveUsd) +
+        SWAP_FEE +
+        (token.mintAuthority && !issuer ? MINT_AUTHORITY_EXTRA : 0),
     )
     if (discount > MAX_DISCOUNT) reasons.push({ code: 'discountTooHigh', kind: 'block', value: discount })
   }
@@ -88,5 +123,5 @@ export function decide(token: TokenCheck, saleUsd: number): Decision {
   const blocks = reasons.filter((r) => r.kind === 'block')
   const order = { block: 0, ok: 2, warn: 1 }
   reasons.sort((a, b) => order[a.kind] - order[b.kind])
-  return { accept: blocks.length === 0, discount, mainPool, reasons }
+  return { accept: blocks.length === 0, discount, issuer, mainPool, reasons }
 }

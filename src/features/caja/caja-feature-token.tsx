@@ -16,8 +16,9 @@ import { addSale, useSettings } from './data-access/caja-store'
 import { proxy } from './data-access/proxy-client'
 import { arsPerUsd, usePrices } from './data-access/use-prices'
 import { useT } from './i18n'
+import { datosText } from './i18n-datos'
 import { CajaUiAttribution } from './ui/caja-ui-attribution'
-import { decide } from './util/acceptance'
+import { decide, type Reason } from './util/acceptance'
 import { errorKind } from './util/offline'
 import { arsToTokenAmount, formatArs, formatNumber, formatUsd, parseArs } from './util/amounts'
 import { createReference, encodeTransferRequest, isAddress } from './util/solana-pay'
@@ -36,7 +37,8 @@ const STABLECOINS = new Set([
 ])
 
 export function CajaFeatureToken() {
-  const { t, reasons, locale } = useT()
+  const { t, reasons, locale, lang } = useT()
+  const td = datosText[lang]
   const { account } = useMobileWallet()
   const { cluster } = useAppCluster()
   const { merchantName } = useSettings()
@@ -82,6 +84,12 @@ export function CajaFeatureToken() {
       ? arsToTokenAmount(saleUsd * (1 + decision.discount), data.priceUsd, data.decimals)
       : null
   const firstBlock = decision?.reasons.find((r) => r.kind === 'block')
+
+  function reasonText(r: Reason) {
+    if (decision?.issuer && r.code === 'freezeAuthority') return td.freezeByIssuer
+    if (decision?.issuer && r.code === 'mintAuthority') return td.mintByIssuer
+    return reasons[r.code](r.value, locale)
+  }
 
   function chargeInToken() {
     if (!account || !data || !tokensToCharge || !ars || data.decimals === null) return
@@ -215,6 +223,21 @@ export function CajaFeatureToken() {
             </View>
           </View>
 
+          {decision?.issuer ? (
+            <View
+              accessibilityLabel={td.issuerLabel(decision.issuer.kind, decision.issuer.programme)}
+              className="gap-1 rounded-2xl bg-blue-50 p-3 dark:bg-blue-950"
+            >
+              <View className="flex-row items-center gap-2">
+                <Ionicons color="#2563EB" name="shield-checkmark" size={18} />
+                <Text className="flex-1 font-semibold text-blue-800 dark:text-blue-300">
+                  {td.issuerLabel(decision.issuer.kind, decision.issuer.programme)}
+                </Text>
+              </View>
+              <Text className="text-xs text-blue-800/80 dark:text-blue-300/80">{td.issuerSource}</Text>
+            </View>
+          ) : null}
+
           {decision ? (
             <View
               className={`flex-row items-center gap-3 rounded-2xl p-4 ${decision.accept ? 'bg-green-50 dark:bg-green-950' : 'bg-red-50 dark:bg-red-950'}`}
@@ -229,7 +252,7 @@ export function CajaFeatureToken() {
               >
                 {decision.accept
                   ? t.accept(`${formatNumber(decision.discount * 100, locale, 1)} %`)
-                  : t.reject(firstBlock ? reasons[firstBlock.code](firstBlock.value, locale) : '')}
+                  : t.reject(firstBlock ? reasonText(firstBlock) : '')}
               </Text>
             </View>
           ) : null}
@@ -243,9 +266,7 @@ export function CajaFeatureToken() {
                     name={r.kind === 'ok' ? 'checkmark' : r.kind === 'warn' ? 'warning-outline' : 'close'}
                     size={18}
                   />
-                  <Text className="flex-1 text-neutral-700 dark:text-neutral-200">
-                    {reasons[r.code](r.value, locale)}
-                  </Text>
+                  <Text className="flex-1 text-neutral-700 dark:text-neutral-200">{reasonText(r)}</Text>
                 </View>
               ))}
             </View>

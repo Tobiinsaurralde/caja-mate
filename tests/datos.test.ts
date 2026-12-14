@@ -1,0 +1,171 @@
+import { handle } from '../proxy/src/handler'
+import assert from 'node:assert/strict'
+import { afterEach, test } from 'node:test'
+
+import { decide, identifiedIssuer, type TokenWithCategories } from '../src/features/caja/util/acceptance'
+
+// Shapes and values as /v1/token returned them on 14 dic 2026, plus CoinGecko's /coins/{id} categories.
+const USDC: TokenWithCategories = {
+  categories: ['Stablecoins', 'USD Stablecoin', 'Solana Ecosystem', 'Fiat-backed Stablecoin'],
+  coingeckoCoinId: 'usd-coin',
+  decimals: 6,
+  freezeAuthority: 'yes',
+  gtScore: 79.2,
+  gtVerified: true,
+  holdersCount: 4_000_000,
+  imageUrl: null,
+  isHoneypot: false,
+  mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+  mintAuthority: 'yes',
+  name: 'USD Coin',
+  pools: [{ address: 'pool', dex: 'orca', name: 'USDC / SOL', reserveUsd: 5_937_104_598 }],
+  priceUsd: 0.9997,
+  symbol: 'USDC',
+  top10HoldersPct: 38.17,
+  totalReserveUsd: 5_937_104_598,
+}
+
+const TSLAX: TokenWithCategories = {
+  categories: ['Tokenized Assets', 'Solana Ecosystem', 'Tokenized Stocks', 'BackedFi xStocks Ecosystem'],
+  coingeckoCoinId: 'tesla-xstock',
+  decimals: 8,
+  freezeAuthority: 'yes',
+  gtScore: 79.2,
+  gtVerified: true,
+  holdersCount: 20_000,
+  imageUrl: null,
+  isHoneypot: false,
+  mint: 'XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB',
+  mintAuthority: 'yes',
+  name: 'Tesla xStock',
+  pools: [{ address: 'pool', dex: 'raydium', name: 'TSLAx / USDC', reserveUsd: 1_939_156 }],
+  priceUsd: 362.35,
+  symbol: 'TSLAx',
+  top10HoldersPct: 66.7,
+  totalReserveUsd: 1_939_156,
+}
+
+const FREEZE_NO_ISSUER: TokenWithCategories = {
+  ...TSLAX,
+  categories: null,
+  coingeckoCoinId: null,
+  gtVerified: false,
+  mint: '6tnqQdQY8wV64NC6enkHt44jEuxRCAeKVeZWPMsrjSAD',
+  mintAuthority: null,
+  name: 'Some Token',
+  symbol: 'SOME',
+  top10HoldersPct: 20,
+}
+
+test('issuer rule: USDC is accepted, freeze authority only warns', () => {
+  const d = decide(USDC, 7.4)
+  assert.deepEqual(d.issuer, { kind: 'stablecoin', programme: null })
+  assert.equal(d.accept, true)
+  assert.equal(d.reasons.find((r) => r.code === 'freezeAuthority')?.kind, 'warn')
+  assert.equal(d.discount, 0.005, 'no mint-authority surcharge for an identified issuer')
+})
+
+test('issuer rule: TSLAx is accepted as an xStocks tokenized stock', () => {
+  const d = decide(TSLAX, 7.4)
+  assert.deepEqual(d.issuer, { kind: 'tokenizedStock', programme: 'xStocks' })
+  assert.equal(d.accept, true)
+  assert.equal(d.reasons.find((r) => r.code === 'freezeAuthority')?.kind, 'warn')
+  assert.ok(d.reasons.every((r) => r.kind !== 'block'))
+})
+
+test('issuer rule: freeze authority without a known issuer is still rejected', () => {
+  const d = decide(FREEZE_NO_ISSUER, 7.4)
+  assert.equal(d.issuer, null)
+  assert.equal(d.accept, false)
+  assert.equal(d.reasons[0].code, 'freezeAuthority')
+  assert.equal(d.reasons[0].kind, 'block')
+})
+
+test('issuer rule: categories alone or verification alone are not enough', () => {
+  assert.equal(identifiedIssuer({ ...USDC, gtVerified: false }), null)
+  assert.equal(identifiedIssuer({ ...USDC, gtVerified: null }), null)
+  assert.equal(identifiedIssuer({ ...USDC, categories: ['Meme', 'Solana Ecosystem'] }), null)
+  assert.equal(identifiedIssuer({ ...USDC, coingeckoCoinId: null }), null)
+  // A v0.1.0-era proxy response has no categories field at all.
+  const { categories: _omit, ...legacy } = USDC
+  assert.equal(identifiedIssuer(legacy), null)
+  assert.equal(decide(legacy, 7.4).accept, false)
+})
+
+const realFetch = globalThis.fetch
+afterEach(() => {
+  globalThis.fetch = realFetch
+})
+
+const ENV = { COINGECKO_API_KEY: 'test', COINGECKO_API_BASE: 'https://cg.test' } as Parameters<typeof handle>[1]
+
+function mockCoinGecko(coinId: string | null, categories: unknown, coinStatus = 200) {
+  const calls: string[] = []
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = String(input instanceof Request ? input.url : input)
+    calls.push(url)
+    const body = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
+    if (url.includes('/info'))
+      return body({
+        data: {
+          attributes: {
+            coingecko_coin_id: coinId,
+            decimals: 6,
+            freeze_authority: 'yes',
+            gt_score: 79.2,
+            gt_verified: true,
+            image_url: null,
+            mint_authority: 'no',
+            name: 'X',
+            symbol: 'X',
+          },
+        },
+      })
+    if (url.includes('/pools')) return body({ data: [] })
+    if (url.includes('/token_price/')) return body({ data: { attributes: { token_prices: {} } } })
+    if (url.includes('/coins/')) return body({ categories }, coinStatus)
+    return body({}, 404)
+  }) as typeof fetch
+  return calls
+}
+
+const tokenReq = (mint: string) => new Request(`https://proxy.test/v1/token/${mint}`)
+
+test('proxy /v1/token adds CoinGecko categories and keeps the v0.1.0 fields', async () => {
+  const calls = mockCoinGecko('usd-coin', ['Stablecoins', 42, 'USD Stablecoin'])
+  const res = await handle(tokenReq(USDC.mint), ENV)
+  assert.equal(res.status, 200)
+  const body = (await res.json()) as Record<string, unknown>
+  assert.deepEqual(body.categories, ['Stablecoins', 'USD Stablecoin'])
+  for (const key of [
+    'coingeckoCoinId',
+    'freezeAuthority',
+    'gtScore',
+    'gtVerified',
+    'mintAuthority',
+    'pools',
+    'priceUsd',
+  ])
+    assert.ok(key in body, `missing ${key}`)
+  assert.equal(body.freezeAuthority, 'yes')
+  assert.equal(body.mintAuthority, null)
+  assert.ok(calls.some((u) => u.startsWith('https://cg.test/coins/usd-coin?')))
+})
+
+test('proxy /v1/token: categories is null without a coin id or when /coins fails', async () => {
+  let calls = mockCoinGecko(null, ['Stablecoins'])
+  let body = (await (await handle(tokenReq(FREEZE_NO_ISSUER.mint), ENV)).json()) as Record<string, unknown>
+  assert.equal(body.categories, null)
+  assert.ok(!calls.some((u) => u.includes('/coins/')))
+
+  mockCoinGecko('usd-coin', null, 500)
+  const res = await handle(tokenReq(USDC.mint), ENV)
+  assert.equal(res.status, 200)
+  body = (await res.json()) as Record<string, unknown>
+  assert.equal(body.categories, null)
+
+  calls = mockCoinGecko('../simple/price', ['Stablecoins'])
+  body = (await (await handle(tokenReq(USDC.mint), ENV)).json()) as Record<string, unknown>
+  assert.equal(body.categories, null)
+  assert.ok(!calls.some((u) => u.includes('/coins/')))
+})
