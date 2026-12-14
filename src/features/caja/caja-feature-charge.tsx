@@ -110,8 +110,7 @@ export function CajaFeatureCharge() {
       ars,
       arsPerToken: rate,
       cluster: cluster.id,
-      // The proxy's ARS history allowlist has no `seeker`; Cierre values SKR now via /v1/token instead.
-      coingeckoId: isSkr ? null : info.coingeckoId,
+      coingeckoId: info.coingeckoId,
       createdAt: Date.now(),
       decimals: info.decimals,
       id,
