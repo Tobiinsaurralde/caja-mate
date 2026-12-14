@@ -1,0 +1,82 @@
+# Solana dApp Store listing for Caja Mate.
+#
+# dapp-store CLI 1.0.1+ no longer reads a config file: the listing (name, descriptions, media, links) is entered
+# once in the Publisher Portal (https://publish.solanamobile.com), which mints the App NFT, and the CLI only
+# publishes versions (see publish.sh). This file is the single source for that form, kept in the shape of the
+# older CLI config so every field and media path is reviewed in the repo.
+
+publisher:
+  name: Tobias Insaurralde
+  website: https://github.com/Tobiinsaurralde
+  email: tinsaurralde17@gmail.com
+
+app:
+  name: Caja Mate # 25 characters max
+  android_package: com.cajamate.app # must match expo.android.package in app.json; cannot change later
+  urls:
+    website: https://github.com/Tobiinsaurralde/caja-mate
+    support_email: tinsaurralde17@gmail.com
+    privacy_policy_url: https://github.com/Tobiinsaurralde/caja-mate/blob/main/dapp-store/privacy-policy.md
+    terms_of_service_url: https://github.com/Tobiinsaurralde/caja-mate/blob/main/dapp-store/terms-of-service.md
+    license_url: https://github.com/Tobiinsaurralde/caja-mate/blob/main/LICENSE
+
+release:
+  catalog:
+    en-US:
+      name: Caja Mate
+      short_description: Charge in pesos, get paid in USDC on Solana # 50 characters max
+      long_description: |
+        Caja Mate turns an Android phone into a cash register for shops in Argentina that price in pesos and want
+        to be paid in dollars.
+
+        Type the amount in pesos. Caja Mate prices it live with CoinGecko in USDC, USDT or SOL, shows a Solana Pay
+        QR with a unique reference, and rings with a notification the moment the payment reaches the shop's
+        wallet.
+
+        A customer wants to pay with another Solana token? Scan or paste its address and Caja Mate checks it with
+        CoinGecko's on-chain data: freeze and mint authorities, GT Score, holder concentration and pool liquidity.
+        It accepts or rejects with the reasons on screen and sizes a liquidity discount to the price impact.
+
+        At closing time, the Cierre screen shows what you charged in pesos, what each payment was worth when it
+        arrived and what it is worth now.
+
+        Works with any Mobile Wallet Adapter wallet, including Seed Vault on Seeker. Spanish by default, with an
+        English toggle. Keeps the last quote on the phone for flaky shop connections and stops charging when it
+        is more than 15 minutes old.
+    es-AR:
+      name: Caja Mate
+      short_description: Cobrá en pesos, recibí USDC en Solana
+      long_description: |
+        Caja Mate convierte un teléfono Android en la caja de un comercio argentino que cobra en pesos y quiere
+        dólares.
+
+        Escribí el monto en pesos. Caja Mate lo cotiza en vivo con CoinGecko en USDC, USDT o SOL, muestra un QR de
+        Solana Pay con una referencia única y avisa con una notificación apenas el pago llega a la wallet del
+        comercio.
+
+        ¿El cliente quiere pagar con otro token de Solana? Escaneá o pegá su dirección y Caja Mate lo revisa con
+        los datos on-chain de CoinGecko: autoridades de congelamiento y emisión, GT Score, concentración de
+        holders y liquidez del pool. Acepta o rechaza con los motivos en pantalla y calcula un descuento por
+        liquidez según el impacto en el precio.
+
+        Al cerrar, la pantalla Cierre muestra lo cobrado en pesos, cuánto valía cada pago al llegar y cuánto vale
+        ahora.
+  media:
+    icon: media/icon-512.png # 512x512, opaque
+    banner: media/banner-1200x600.png
+    screenshots: # 4 to 8, all 1080x1920 (9:16)
+      - media/screenshots/01-cobrar.png
+      - media/screenshots/02-cobrado.png
+      - media/screenshots/03-otro-token.png
+      - media/screenshots/04-cierre.png
+  files:
+    apk: ../dist/caja-mate.apk # signed release APK from scripts/build-release.sh (arm64-v8a required)
+  whats_new: release-notes.md
+
+solana_mobile_dapp_publisher_portal:
+  category: Finance
+  testing_instructions: >-
+    Install Fake Wallet or any Mobile Wallet Adapter wallet. In Ajustes, connect the wallet, pick Devnet and tap
+    "Pedir SOL de prueba (devnet)". In Cobrar, type 2000, pick SOL and tap "Generar QR de cobro", then "Pagar desde
+    este teléfono" and approve in the wallet. The charge turns into "¡Cobrado!" with a notification. Otro token and Cierre read live mainnet
+    data from CoinGecko and need no funds.

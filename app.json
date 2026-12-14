@@ -24,7 +24,7 @@
     },
     "icon": "./assets/images/icon.png",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/icon.png"
     },
     "name": "Caja Mate",
     "orientation": "portrait",
@@ -42,9 +42,9 @@
         {
           "android": {
             "image": "./assets/images/splash-icon.png",
-            "imageWidth": 76
+            "imageWidth": 200
           },
-          "backgroundColor": "#208AEF"
+          "backgroundColor": "#0F766E"
         }
       ],
       "expo-status-bar",
