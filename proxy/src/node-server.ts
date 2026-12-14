@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { handle } from './handler'
+import { handle } from './handler.js'
 
 function loadDevVars(): Record<string, string> {
   try {
