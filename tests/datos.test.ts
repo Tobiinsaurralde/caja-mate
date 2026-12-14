@@ -126,6 +126,7 @@ function mockCoinGecko(coinId: string | null, categories: unknown, coinStatus = 
     if (url.includes('/pools')) return body({ data: [] })
     if (url.includes('/token_price/')) return body({ data: { attributes: { token_prices: {} } } })
     if (url.includes('/coins/')) return body({ categories }, coinStatus)
+    if (url.includes('/simple/price?ids=') && coinId) return body({ [coinId]: { usd: 0.9997 } })
     return body({}, 404)
   }) as typeof fetch
   return calls
@@ -152,13 +153,15 @@ test('proxy /v1/token adds CoinGecko categories and keeps the v0.1.0 fields', as
   assert.equal(body.freezeAuthority, 'yes')
   assert.equal(body.mintAuthority, null)
   assert.ok(calls.some((u) => u.startsWith('https://cg.test/coins/usd-coin?')))
+  assert.equal(body.priceUsd, 0.9997, 'falls back to /simple/price when the on-chain price is missing')
 })
 
 test('proxy /v1/token: categories is null without a coin id or when /coins fails', async () => {
   let calls = mockCoinGecko(null, ['Stablecoins'])
   let body = (await (await handle(tokenReq(FREEZE_NO_ISSUER.mint), ENV)).json()) as Record<string, unknown>
   assert.equal(body.categories, null)
-  assert.ok(!calls.some((u) => u.includes('/coins/')))
+  assert.equal(body.priceUsd, null)
+  assert.ok(!calls.some((u) => u.includes('/coins/') || u.includes('/simple/price?')))
 
   mockCoinGecko('usd-coin', null, 500)
   const res = await handle(tokenReq(USDC.mint), ENV)

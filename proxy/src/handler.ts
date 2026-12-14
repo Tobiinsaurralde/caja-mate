@@ -168,6 +168,8 @@ async function token(env: Env, mint: string) {
   const info = await cg<TokenInfoResponse>(env, `/onchain/networks/solana/tokens/${mint}/info`)
   const a = info.data.attributes
   const [pools, price, categories] = await Promise.all([poolsP, priceP, coinCategories(env, a.coingecko_coin_id)])
+  const onchainPrice = num(price?.data.attributes.token_prices[mint] ?? null)
+  const priceUsd = onchainPrice ?? (await coinPriceUsd(env, a.coingecko_coin_id))
   const poolList = pools.data
     .map((p) => ({
       address: p.attributes.address,
@@ -191,7 +193,7 @@ async function token(env: Env, mint: string) {
     mintAuthority: authority(a.mint_authority),
     name: a.name,
     pools: poolList.slice(0, 5),
-    priceUsd: num(price?.data.attributes.token_prices[mint] ?? null),
+    priceUsd,
     symbol: a.symbol,
     top10HoldersPct: num(a.holders?.distribution_percentage?.top_10),
     totalReserveUsd: poolList.reduce((s, p) => s + p.reserveUsd, 0),
@@ -208,6 +210,17 @@ async function coinCategories(env: Env, coinId: string | null): Promise<string[]
     )
     if (!Array.isArray(coin.categories)) return null
     return coin.categories.filter((c): c is string => typeof c === 'string' && c.length > 0)
+  } catch {
+    return null
+  }
+}
+
+/** Aggregated USD price of a CoinGecko coin, for when the on-chain token price is missing. */
+async function coinPriceUsd(env: Env, coinId: string | null): Promise<number | null> {
+  if (!coinId || !COINGECKO_COIN_ID.test(coinId)) return null
+  try {
+    const data = await cg<SimplePrice>(env, `/simple/price?ids=${coinId}&vs_currencies=usd`)
+    return num(data[coinId]?.usd)
   } catch {
     return null
   }
