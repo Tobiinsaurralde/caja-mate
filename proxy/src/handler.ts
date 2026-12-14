@@ -7,7 +7,7 @@ export interface Env extends FaucetEnv {
 
 const DEFAULT_BASE = 'https://pro-api.coingecko.com/api/v3'
 const BASE58_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
-const HISTORY_COINS = new Set(['usd-coin', 'tether', 'solana'])
+const HISTORY_COINS = new Set(['usd-coin', 'tether', 'solana', 'seeker'])
 const DAY_S = 24 * 3600
 // usd-coin gets a month so Cierre can show the peso's devaluation; the others stay short to save API credits.
 const MAX_HISTORY_DAYS: Record<string, number> = { 'usd-coin': 31 }

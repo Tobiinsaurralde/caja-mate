@@ -246,7 +246,7 @@ test('devaluation: share of value the peso lost against usd-coin over the window
 const historyReq = (coin: string, days: number) =>
   new Request(`https://proxy.test/v1/history/${coin}?from=${1_800_000_000 - days * 86400}&to=1800000000`)
 
-test('proxy /v1/history: 31 days for usd-coin only, 3 days for the rest', async () => {
+test('proxy /v1/history: 31 days for usd-coin only, 3 days for the rest (incl. seeker)', async () => {
   globalThis.fetch = (async () => new Response(JSON.stringify({ prices: [[1, 1400]] }))) as typeof fetch
   assert.equal((await handle(historyReq('usd-coin', 31), ENV)).status, 200)
   const tooLong = await handle(historyReq('usd-coin', 32), ENV)
@@ -255,5 +255,7 @@ test('proxy /v1/history: 31 days for usd-coin only, 3 days for the rest', async 
   assert.equal((await handle(historyReq('solana', 3), ENV)).status, 200)
   assert.equal((await handle(historyReq('solana', 4), ENV)).status, 400)
   assert.equal((await handle(historyReq('tether', 31), ENV)).status, 400)
+  assert.equal((await handle(historyReq('seeker', 3), ENV)).status, 200)
+  assert.equal((await handle(historyReq('seeker', 4), ENV)).status, 400)
   assert.equal((await handle(historyReq('bonk', 1), ENV)).status, 400)
 })
