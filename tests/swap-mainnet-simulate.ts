@@ -81,9 +81,10 @@ async function main() {
     .send()
     .then((r) => BigInt(r.value.amount))
     .catch(() => 0n)
+  const { value: payerLamportsBefore } = await client.rpc.getBalance(address(payer)).send()
   const sim = await client.rpc
     .simulateTransaction(wire, {
-      accounts: { addresses: [merchantAta], encoding: 'jsonParsed' },
+      accounts: { addresses: [merchantAta, address(payer)], encoding: 'jsonParsed' },
       commitment: 'confirmed',
       encoding: 'base64',
       replaceRecentBlockhash: true,
@@ -103,6 +104,9 @@ async function main() {
     merchantUsdcAfter: after.toString(),
     merchantUsdcDelta: (after - before).toString(),
     referenceInTx: staticKeys.includes(reference),
+    payerSolSpent: (
+      Number(payerLamportsBefore - BigInt((v.accounts?.[1] as { lamports?: bigint } | null)?.lamports ?? 0)) / 1e9
+    ).toFixed(6),
     unitsConsumed: v.unitsConsumed?.toString(),
   })
   console.log('logs (last 12)\n' + (v.logs ?? []).slice(-12).join('\n'))
