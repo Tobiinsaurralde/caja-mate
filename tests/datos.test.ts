@@ -2,7 +2,9 @@ import { handle } from '../proxy/src/handler'
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 
+import type { Sale } from '../src/features/caja/data-access/caja-store'
 import { decide, identifiedIssuer, type TokenWithCategories } from '../src/features/caja/util/acceptance'
+import { devaluation, dollarSaved } from '../src/features/caja/util/dollar-saved'
 
 // Shapes and values as /v1/token returned them on 14 dic 2026, plus CoinGecko's /coins/{id} categories.
 const USDC: TokenWithCategories = {
@@ -168,4 +170,87 @@ test('proxy /v1/token: categories is null without a coin id or when /coins fails
   body = (await (await handle(tokenReq(USDC.mint), ENV)).json()) as Record<string, unknown>
   assert.equal(body.categories, null)
   assert.ok(!calls.some((u) => u.includes('/coins/')))
+})
+
+const NOW = Date.UTC(2026, 11, 14, 22, 0)
+const DAY = 24 * 3600 * 1000
+const DEVNET_USDC = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU'
+const MAINNET_USDT = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'
+
+function sale(p: Partial<Sale>): Sale {
+  return {
+    amount: '10',
+    ars: 14000,
+    arsPerToken: 1400,
+    cluster: 'solana:devnet',
+    coingeckoId: 'usd-coin',
+    createdAt: NOW - DAY,
+    decimals: 6,
+    id: Math.random().toString(36).slice(2),
+    mint: DEVNET_USDC,
+    paidAt: NOW - DAY,
+    recipient: 'r',
+    reference: 'ref',
+    status: 'paid',
+    symbol: 'USDC',
+    url: 'solana:x',
+    ...p,
+  }
+}
+
+test('dollarSaved: last-30-day paid USDC sales, pesos at charge vs USDC value now', () => {
+  const sales = [
+    sale({ amount: '10', ars: 14000, paidAt: NOW - 25 * DAY }),
+    sale({ amount: '5', ars: 7250, paidAt: NOW - 2 * DAY }),
+    sale({ amount: '99', ars: 99, paidAt: NOW - 31 * DAY }), // outside the window
+    sale({ status: 'pending', paidAt: undefined }),
+    sale({ amount: '0.1', ars: 20000, coingeckoId: 'solana', mint: null, symbol: 'SOL' }), // not a dollar
+    sale({ cluster: 'solana:mainnet' }), // other cluster
+  ]
+  const out = dollarSaved(sales, 'solana:devnet', { usdc: 1500, usdt: 1490 }, NOW)
+  assert.equal(out.count, 2)
+  assert.equal(out.chargedArs, 21250)
+  assert.equal(out.worthNowArs, 22500)
+  assert.equal(out.savedArs, 1250)
+})
+
+test('dollarSaved: USDT uses its own price, and a missing price gives no total', () => {
+  const sales = [sale({ cluster: 'solana:mainnet', mint: MAINNET_USDT, symbol: 'USDT' })]
+  assert.equal(dollarSaved(sales, 'solana:mainnet', { usdc: 1500, usdt: 1490 }, NOW).worthNowArs, 14900)
+  const noPrice = dollarSaved(sales, 'solana:mainnet', { usdc: 1500, usdt: null }, NOW)
+  assert.equal(noPrice.count, 1)
+  assert.equal(noPrice.worthNowArs, null)
+  assert.equal(noPrice.savedArs, null)
+  assert.equal(dollarSaved([], 'solana:devnet', { usdc: 1500, usdt: 1490 }, NOW).count, 0)
+})
+
+test('devaluation: share of value the peso lost against usd-coin over the window', () => {
+  const points: [number, number][] = [
+    [NOW - DAY, 1480],
+    [NOW - 30 * DAY, 1400],
+    [NOW - 15 * DAY, 1450],
+  ]
+  const d = devaluation(points, 1500)!
+  assert.equal(d.from, 1400)
+  assert.equal(d.to, 1500)
+  assert.ok(Math.abs(d.pct - 1 / 15) < 1e-12)
+  assert.equal(devaluation(points, null)!.to, 1480)
+  assert.ok(devaluation([[NOW - 30 * DAY, 1600]], 1500)!.pct < 0)
+  assert.equal(devaluation([], 1500), null)
+  assert.equal(devaluation(undefined, 1500), null)
+})
+
+const historyReq = (coin: string, days: number) =>
+  new Request(`https://proxy.test/v1/history/${coin}?from=${1_800_000_000 - days * 86400}&to=1800000000`)
+
+test('proxy /v1/history: 31 days for usd-coin only, 3 days for the rest', async () => {
+  globalThis.fetch = (async () => new Response(JSON.stringify({ prices: [[1, 1400]] }))) as typeof fetch
+  assert.equal((await handle(historyReq('usd-coin', 31), ENV)).status, 200)
+  const tooLong = await handle(historyReq('usd-coin', 32), ENV)
+  assert.equal(tooLong.status, 400)
+  assert.match(((await tooLong.json()) as { error: string }).error, /max 31 days/)
+  assert.equal((await handle(historyReq('solana', 3), ENV)).status, 200)
+  assert.equal((await handle(historyReq('solana', 4), ENV)).status, 400)
+  assert.equal((await handle(historyReq('tether', 31), ENV)).status, 400)
+  assert.equal((await handle(historyReq('bonk', 1), ENV)).status, 400)
 })
