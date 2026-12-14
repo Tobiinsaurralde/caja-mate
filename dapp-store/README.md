@@ -21,7 +21,7 @@ here has been published: that needs the publisher's keypair, KYC in the portal a
    `expo.android.versionCode` in `app.json` for every release after the first.
 2. In https://publish.solanamobile.com: create the publisher (KYC), connect a dedicated publisher wallet with about
    0.2 SOL, and add the dApp with the fields and media from `config.yaml`. The package name `com.cajamate.app` cannot
-   change later. Replace the `TODO-before-submit` emails. Saving mints the App NFT.
+   change later. Saving mints the App NFT.
 3. Create an API key under Dashboard > Settings > API keys and publish:
 
    ```bash

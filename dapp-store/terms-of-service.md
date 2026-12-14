@@ -19,4 +19,4 @@ By installing or using Caja Mate you accept these terms.
    failed or mistaken transactions, or service outages.
 6. **Changes.** These terms may change; the current version is always published at this address.
 
-Contact: https://github.com/Tobiinsaurralde/caja-mate/issues
+Contact: tinsaurralde17@gmail.com

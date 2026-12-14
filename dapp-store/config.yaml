@@ -8,14 +8,14 @@
 publisher:
   name: Tobias Insaurralde
   website: https://github.com/Tobiinsaurralde
-  email: TODO-before-submit@example.com # publisher contact email, set by Tobias in the portal
+  email: tinsaurralde17@gmail.com
 
 app:
   name: Caja Mate # 25 characters max
   android_package: com.cajamate.app # must match expo.android.package in app.json; cannot change later
   urls:
     website: https://github.com/Tobiinsaurralde/caja-mate
-    support_email: TODO-before-submit@example.com
+    support_email: tinsaurralde17@gmail.com
     privacy_policy_url: https://github.com/Tobiinsaurralde/caja-mate/blob/main/dapp-store/privacy-policy.md
     terms_of_service_url: https://github.com/Tobiinsaurralde/caja-mate/blob/main/dapp-store/terms-of-service.md
     license_url: https://github.com/Tobiinsaurralde/caja-mate/blob/main/LICENSE

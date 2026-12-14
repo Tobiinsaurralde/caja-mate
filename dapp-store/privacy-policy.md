@@ -37,4 +37,4 @@ Caja Mate is a business tool and is not directed at children under 13.
 ## Changes and contact
 
 Changes to this policy are published at this same address, with the date above updated. Questions:
-open an issue at https://github.com/Tobiinsaurralde/caja-mate/issues.
+tinsaurralde17@gmail.com.
