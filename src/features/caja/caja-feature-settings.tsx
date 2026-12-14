@@ -11,10 +11,12 @@ import { Pressable, Text, View } from 'react-native'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
 import { WalletFeatureBalance } from '@/features/wallet/wallet-feature-balance'
+import { CajaChargeSeekerBadge, useSeekerIdentity } from './caja-feature-charge-seeker'
 import { PROXY_URL } from './config'
 import { type Lang, updateSettings, useSettings } from './data-access/caja-store'
 import { ProxyError, proxy } from './data-access/proxy-client'
 import { useT } from './i18n'
+import { useCobroT } from './i18n-cobro'
 import { CajaUiWalletBar } from './ui/caja-ui-wallet-bar'
 
 const LANGS: { id: Lang; label: string }[] = [
@@ -24,9 +26,11 @@ const LANGS: { id: Lang; label: string }[] = [
 
 export function CajaFeatureSettings() {
   const { t } = useT()
+  const { c } = useCobroT()
   const { account, disconnect } = useMobileWallet()
   const { cluster } = useAppCluster()
   const settings = useSettings()
+  const seeker = useSeekerIdentity(account?.address)
   const queryClient = useQueryClient()
   const [name, setName] = useState(settings.merchantName)
   const [margin, setMargin] = useState(String(settings.marginPct))
@@ -62,6 +66,25 @@ export function CajaFeatureSettings() {
             <Text className="px-1 text-xs text-neutral-400">{copied ? t.addressCopied : t.tapToCopy}</Text>
           </Pressable>
           <WalletFeatureBalance account={account} />
+          <Card className="gap-2 p-5">
+            <Card.Title className="text-lg font-bold">{c.seekerTitle}</Card.Title>
+            {seeker.hasGenesis ? <CajaChargeSeekerBadge isPreview={seeker.isPreview} /> : null}
+            {seeker.isLoading ? (
+              <Text className="text-neutral-500">{c.seekerChecking}</Text>
+            ) : seeker.isError ? (
+              <Text className="text-amber-700 dark:text-amber-400">{c.seekerError}</Text>
+            ) : (
+              <>
+                <Text className="text-neutral-600 dark:text-neutral-300">
+                  {seeker.skrDomain ? c.skrName(seeker.skrDomain) : c.noSkrName}
+                </Text>
+                <Text className="text-neutral-600 dark:text-neutral-300">
+                  {seeker.hasGenesis ? c.genesisYes : c.genesisNo}
+                </Text>
+                <Text className="text-xs text-neutral-500">{c.skrMainnetOnly}</Text>
+              </>
+            )}
+          </Card>
           {cluster.id === 'solana:devnet' ? (
             <View className="gap-2">
               <Button
