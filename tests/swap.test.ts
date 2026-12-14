@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AccountRole } from '@solana/kit'
 
-import { tokenBalanceDelta } from '../src/features/caja/data-access/find-payment'
+import { findPayment, tokenBalanceDelta } from '../src/features/caja/data-access/find-payment'
 import {
   fairPriceSpread,
   MAX_SPREAD,
@@ -105,4 +105,76 @@ test('tokenBalanceDelta reads the merchant USDC change from transaction meta', (
     500n,
   )
   assert.equal(tokenBalanceDelta(null, USDC, MERCHANT), 0n)
+})
+
+const MERCHANT_USDC_ATA = 'FGETo8T8wMcN2wCjav8VK6eh3dLk63evNDPxzLSJra8B'
+const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
+const REFERENCE = 'AsAeyaSgpXnkxq8ZYdwGAHTfSfe7MUpoZkiFX5b6uYtS'
+const QUERY = { amount: '1.23', decimals: 6, mint: USDC, recipient: MERCHANT, reference: REFERENCE }
+
+function fakeClient(tx: unknown, opts: { rejectVersion1?: boolean } = {}) {
+  const versions: number[] = []
+  const client = {
+    rpc: {
+      getSignaturesForAddress: () => ({ send: async () => [{ err: null, signature: 'sig1' }] }),
+      getTransaction: (_sig: string, cfg: { maxSupportedTransactionVersion: number }) => ({
+        send: async () => {
+          versions.push(cfg.maxSupportedTransactionVersion)
+          if (opts.rejectVersion1 && cfg.maxSupportedTransactionVersion === 1) throw new Error('Invalid params')
+          return tx
+        },
+      }),
+    },
+  }
+  return { client: client as never, versions }
+}
+
+function txWith(instructions: unknown[], meta: Record<string, unknown> = {}) {
+  return { blockTime: 1797286000n, meta: { err: null, ...meta }, transaction: { message: { instructions } } }
+}
+
+function plainTransfer(destination: string, amount: string) {
+  return {
+    parsed: {
+      info: { amount, authority: PAYER, destination, source: 'PayerUsdcAta1111111111111111111111111111111' },
+      type: 'transfer',
+    },
+    program: 'spl-token',
+    programId: TOKEN_PROGRAM,
+  }
+}
+
+test('findPayment accepts a plain SPL transfer (no mint in the instruction) into the merchant ATA', async () => {
+  const { client, versions } = fakeClient(txWith([plainTransfer(MERCHANT_USDC_ATA, '1230000')]))
+  const found = await findPayment(client, QUERY)
+  assert.deepEqual(found, { blockTime: 1797286000, signature: 'sig1', valid: true })
+  assert.deepEqual(versions, [1])
+})
+
+test('findPayment rejects a plain transfer that underpays or goes to someone else', async () => {
+  const under = await findPayment(fakeClient(txWith([plainTransfer(MERCHANT_USDC_ATA, '1229999')])).client, QUERY)
+  assert.equal(under?.valid, false)
+  const elsewhere = await findPayment(
+    fakeClient(txWith([plainTransfer('Other11111111111111111111111111111111111111', '1230000')])).client,
+    QUERY,
+  )
+  assert.equal(elsewhere?.valid, false)
+})
+
+test('findPayment accepts a swap whose USDC lands through an inner instruction, by merchant balance change', async () => {
+  const swapIx = { programId: 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4' }
+  const meta = {
+    postTokenBalances: [{ accountIndex: 2, mint: USDC, owner: MERCHANT, uiTokenAmount: { amount: '1230000' } }],
+    preTokenBalances: [],
+  }
+  const found = await findPayment(fakeClient(txWith([swapIx], meta)).client, QUERY)
+  assert.equal(found?.valid, true)
+})
+
+test('findPayment falls back to version 0 when the RPC rejects maxSupportedTransactionVersion 1', async () => {
+  const { client, versions } = fakeClient(txWith([plainTransfer(MERCHANT_USDC_ATA, '1230000')]), {
+    rejectVersion1: true,
+  })
+  assert.equal((await findPayment(client, QUERY))?.valid, true)
+  assert.deepEqual(versions, [1, 0])
 })

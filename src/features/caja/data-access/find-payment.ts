@@ -33,13 +33,7 @@ export async function findPayment(client: SolanaClient, q: PaymentQuery): Promis
   let invalid: FoundPayment | null = null
   for (const s of sigs) {
     if (s.err) continue
-    const tx = await client.rpc
-      .getTransaction(s.signature as Signature, {
-        commitment: 'confirmed',
-        encoding: 'jsonParsed',
-        maxSupportedTransactionVersion: 0,
-      })
-      .send()
+    const tx = await getParsedTransaction(client, s.signature as Signature)
     if (!tx || tx.meta?.err) continue
     const ixs = tx.transaction.message.instructions as unknown as ParsedIx[]
     const blockTime = tx.blockTime === null ? null : Number(tx.blockTime)
@@ -51,6 +45,26 @@ export async function findPayment(client: SolanaClient, q: PaymentQuery): Promis
     invalid ??= found
   }
   return invalid
+}
+
+/**
+ * Mainnet and devnet already carry version 1 transactions, and asking for at most version 0 makes the
+ * RPC reject those outright. Older validators reject the value 1 itself, hence the fallback.
+ */
+async function getParsedTransaction(client: SolanaClient, signature: Signature) {
+  const get = (version: 0 | 1) =>
+    client.rpc
+      .getTransaction(signature, {
+        commitment: 'confirmed',
+        encoding: 'jsonParsed',
+        maxSupportedTransactionVersion: version as 0,
+      })
+      .send()
+  try {
+    return await get(1)
+  } catch {
+    return get(0)
+  }
 }
 
 interface TokenBalance {
@@ -87,16 +101,18 @@ async function matches(ixs: ParsedIx[], q: PaymentQuery, expected: bigint): Prom
     if (
       q.mint &&
       (ix.program === 'spl-token' || ix.program === 'spl-token-2022') &&
-      ix.parsed?.type === 'transferChecked'
+      (ix.parsed?.type === 'transferChecked' || ix.parsed?.type === 'transfer')
     ) {
-      if (info.mint !== q.mint || !ix.programId) continue
+      // A plain `transfer` names no mint; landing in the merchant's ATA for q.mint proves it.
+      if ((ix.parsed.type === 'transferChecked' && info.mint !== q.mint) || !ix.programId) continue
       const [ata] = await findAssociatedTokenPda({
         mint: address(q.mint),
         owner: address(q.recipient),
         tokenProgram: address(ix.programId),
       })
-      const amount = (info.tokenAmount as { amount?: string } | undefined)?.amount
-      if (info.destination === ata && amount && BigInt(amount) >= expected) return true
+      const amount =
+        ix.parsed.type === 'transfer' ? info.amount : (info.tokenAmount as { amount?: string } | undefined)?.amount
+      if (info.destination === ata && amount && BigInt(String(amount)) >= expected) return true
     }
   }
   return false
