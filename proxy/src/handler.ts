@@ -1,4 +1,4 @@
-import { drip, FaucetError, type FaucetEnv } from './faucet'
+import { drip, FaucetError, type FaucetEnv } from './faucet.js'
 
 export interface Env extends FaucetEnv {
   COINGECKO_API_KEY: string

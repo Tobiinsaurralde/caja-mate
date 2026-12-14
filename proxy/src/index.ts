@@ -1,3 +1,3 @@
-import { handle } from './handler'
+import { handle } from './handler.js'
 
 export default { fetch: handle }

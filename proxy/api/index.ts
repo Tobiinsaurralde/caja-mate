@@ -1,4 +1,4 @@
-import { handle } from '../src/handler'
+import { handle } from '../src/handler.js'
 
 const env = () => process.env as unknown as Parameters<typeof handle>[1]
 
