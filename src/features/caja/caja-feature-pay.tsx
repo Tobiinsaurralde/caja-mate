@@ -13,7 +13,7 @@ import { Linking, Text, View } from 'react-native'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
-import { ASSETS, assetForMint, mintFor } from './config'
+import { ASSETS, assetForMint, mintFor, SKR } from './config'
 import { paySwap, prepareSwap, SwapError, swapCandidates } from './data-access/jupiter'
 import { PayError, payTransferRequest } from './data-access/pay-transfer-request'
 import { proxy } from './data-access/proxy-client'
@@ -109,6 +109,7 @@ export function CajaFeaturePay() {
   }
 
   const asset = request ? assetForMint(cluster.id, request.splToken) : null
+  const isSkr = cluster.id === 'solana:mainnet' && request?.splToken === SKR.mint
   const arsNow =
     request?.amount && asset && prices.data?.[asset].ars ? Number(request.amount) * prices.data[asset].ars! : null
   const payErrorKind = pay.error && !(pay.error instanceof PayError) ? errorKind(pay.error) : null
@@ -139,12 +140,19 @@ export function CajaFeaturePay() {
             {t.payingTo(request.label ?? 'Solana Pay')} · {ellipsify(request.recipient, 4)}
           </Text>
           <Text className="text-4xl font-bold text-neutral-900 dark:text-white">
-            {request.amount} {asset ? ASSETS[asset].symbol : request.splToken ? ellipsify(request.splToken, 4) : 'SOL'}
+            {request.amount}{' '}
+            {asset
+              ? ASSETS[asset].symbol
+              : isSkr
+                ? SKR.symbol
+                : request.splToken
+                  ? ellipsify(request.splToken, 4)
+                  : 'SOL'}
           </Text>
           {arsNow ? (
             <Text className="text-neutral-600 dark:text-neutral-300">{t.approxNow(formatArs(arsNow, locale))}</Text>
           ) : null}
-          {!asset ? <Text className="text-amber-600">{t.unknownToken}</Text> : null}
+          {!asset && !isSkr ? <Text className="text-amber-600">{t.unknownToken}</Text> : null}
           {request.message ? <Text className="text-neutral-500">{request.message}</Text> : null}
           {paidSignature ? (
             <View className="items-center gap-2 py-4">

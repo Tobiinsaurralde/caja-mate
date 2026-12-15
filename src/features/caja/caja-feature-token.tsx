@@ -30,10 +30,10 @@ const EXAMPLES = [
   { mint: '6tnqQdQY8wV64NC6enkHt44jEuxRCAeKVeZWPMsrjSAD', symbol: 'QC' },
 ]
 
-const STABLECOINS = new Set([
-  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
-  '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
+const STABLECOINS = new Map<string, 'usdc' | 'usdt'>([
+  ['EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 'usdc'],
+  ['Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', 'usdt'],
+  ['4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU', 'usdc'],
 ])
 
 export function CajaFeatureToken() {
@@ -172,8 +172,11 @@ export function CajaFeatureToken() {
       </Card>
 
       {mint && STABLECOINS.has(mint) ? (
-        <Card className="p-5">
+        <Card className="gap-3 p-5">
           <Text className="text-neutral-700 dark:text-neutral-200">{t.stablecoin}</Text>
+          <Button onPress={() => router.push({ params: { asset: STABLECOINS.get(mint) }, pathname: '/' })}>
+            {t.chargeIn(STABLECOINS.get(mint) === 'usdt' ? 'USDT' : 'USDC')}
+          </Button>
         </Card>
       ) : null}
 

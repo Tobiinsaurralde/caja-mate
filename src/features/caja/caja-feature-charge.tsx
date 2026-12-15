@@ -33,7 +33,7 @@ export function CajaFeatureCharge() {
   const { cluster } = useAppCluster()
   const { merchantName } = useSettings()
   const sales = useSales()
-  const params = useLocalSearchParams<{ sale?: string }>()
+  const params = useLocalSearchParams<{ sale?: string; asset?: string }>()
   const [activeId, setActiveId] = useState<string | null>(null)
   const [dismissed, setDismissed] = useState<string[]>([])
   const [input, setInput] = useState('')
@@ -70,6 +70,12 @@ export function CajaFeatureCharge() {
   if (params.sale !== seenSaleParam) {
     setSeenSaleParam(params.sale)
     if (params.sale) setActiveId(params.sale)
+  }
+
+  const [seenAssetParam, setSeenAssetParam] = useState<string | undefined>(undefined)
+  if (params.asset !== seenAssetParam) {
+    setSeenAssetParam(params.asset)
+    if (params.asset && (available as string[]).includes(params.asset)) setAsset(params.asset as ChargeAsset)
   }
 
   // Android may kill the app while the wallet is in front; resume the newest open charge.
