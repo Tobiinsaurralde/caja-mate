@@ -47,6 +47,8 @@ const DEFAULT_SETTINGS: Settings = { lang: 'es', marginPct: 0, merchantName: '' 
 
 export const $settings = atom<Settings>({ ...DEFAULT_SETTINGS, ...load<Partial<Settings>>('settings', {}) })
 export const $sales = atom<Sale[]>(load<Sale[]>('sales', []))
+/** Cierre's example mode. Memory only, never mixed into `$sales` or written to storage. */
+export const $exampleSales = atom<Sale[] | null>(null)
 /** Last CoinGecko quote that reached the phone, so the shop still sees a price offline. */
 export const $lastPrices = atom<Prices | null>(load<Prices | null>('last-prices', null))
 
