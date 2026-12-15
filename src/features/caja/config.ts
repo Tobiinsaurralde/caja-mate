@@ -42,4 +42,28 @@ export function assetForMint(cluster: SolanaClusterId, mint: string | null): Pay
   return entries.find(([, m]) => m === mint)?.[0] ?? null
 }
 
+/**
+ * Seeker's SKR, charged on mainnet only. Kept out of MINTS/assetForMint: it has no entry in the proxy's
+ * /v1/prices, so it is priced through /v1/token (CoinGecko id `seeker`) and valued in Cierre like any other token.
+ */
+export const SKR = {
+  coingeckoId: 'seeker',
+  decimals: 6,
+  id: 'skr',
+  mint: 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3',
+  symbol: 'SKR',
+} as const
+
+export type ChargeAsset = PayAsset | 'skr'
+
+export function chargeAssetsFor(cluster: SolanaClusterId): ChargeAsset[] {
+  return cluster === 'solana:mainnet' ? [...assetsFor(cluster), 'skr'] : assetsFor(cluster)
+}
+
+/**
+ * Test builds only: looks up .skr and Genesis Token for this mainnet address instead of the connected
+ * wallet, so the Seeker badge can be checked without a Seeker. Never set in release builds.
+ */
+export const SEEKER_PREVIEW_ADDRESS = process.env.EXPO_PUBLIC_SEEKER_PREVIEW_ADDRESS || null
+
 export const COINGECKO_ATTRIBUTION_URL = 'https://www.coingecko.com/en/api'

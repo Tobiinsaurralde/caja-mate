@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Button } from 'heroui-native/button'
@@ -8,16 +9,18 @@ import { Text, TextInput, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
+import { useCobroT, useSeekerIdentity } from './caja-feature-charge-seeker'
 import { CajaFeatureChargeView } from './caja-feature-charge-view'
-import { ASSETS, assetsFor, mintFor, type PayAsset } from './config'
+import { ASSETS, type ChargeAsset, chargeAssetsFor, mintFor, SKR } from './config'
 import { addSale, useSales, useSettings } from './data-access/caja-store'
-import { useArsRate } from './data-access/use-prices'
+import { proxy } from './data-access/proxy-client'
+import { arsPerUsd, useArsRate, usePrices } from './data-access/use-prices'
 import { useT } from './i18n'
 import { CajaUiAttribution } from './ui/caja-ui-attribution'
 import { CajaUiWalletBar } from './ui/caja-ui-wallet-bar'
 import { arsToTokenAmount, formatArs, parseArs } from './util/amounts'
 import { ensureNotifications } from './util/notify'
-import { createReference, encodeTransferRequest } from './util/solana-pay'
+import { createReference, encodeTransferRequest, saleMemo } from './util/solana-pay'
 import { errorKind, formatAge, quoteAgeS, quoteState } from './util/offline'
 import { useNow } from './util/use-now'
 
@@ -25,20 +28,39 @@ const RESUME_WINDOW_MS = 30 * 60 * 1000
 
 export function CajaFeatureCharge() {
   const { t, locale } = useT()
+  const { c } = useCobroT()
   const { account } = useMobileWallet()
   const { cluster } = useAppCluster()
   const { merchantName } = useSettings()
   const sales = useSales()
-  const params = useLocalSearchParams<{ sale?: string }>()
+  const params = useLocalSearchParams<{ sale?: string; asset?: string }>()
   const [activeId, setActiveId] = useState<string | null>(null)
   const [dismissed, setDismissed] = useState<string[]>([])
   const [input, setInput] = useState('')
-  const available = assetsFor(cluster.id)
-  const [asset, setAsset] = useState<PayAsset>('usdc')
+  const available = chargeAssetsFor(cluster.id)
+  const [asset, setAsset] = useState<ChargeAsset>('usdc')
   const selected = available.includes(asset) ? asset : available[0]
-  const { rate, quote, marginPct, isError, isFetching, error, refetch } = useArsRate(selected)
+  const isSkr = selected === 'skr'
+  const base = useArsRate(isSkr ? 'usdc' : selected)
+  const prices = usePrices()
+  const skrToken = useQuery({
+    enabled: isSkr,
+    queryFn: () => proxy.token(SKR.mint),
+    queryKey: ['cg-token', SKR.mint],
+    refetchInterval: 60_000,
+    retry: 1,
+  })
+  const usdArs = arsPerUsd(prices.data)
+  const skrUsd = skrToken.data?.priceUsd ?? null
+  const { quote, marginPct } = base
+  const rate = isSkr ? (skrUsd && usdArs ? skrUsd * usdArs * (1 + marginPct / 100) : null) : base.rate
+  const isError = base.isError || (isSkr && skrToken.isError)
+  const isFetching = base.isFetching || (isSkr && skrToken.isFetching)
+  const error = isSkr && skrToken.isError ? skrToken.error : base.error
+  const refetch = () => Promise.all([base.refetch(), isSkr ? skrToken.refetch() : null])
   const ars = parseArs(input)
-  const info = ASSETS[selected]
+  const info = isSkr ? SKR : ASSETS[selected]
+  const seeker = useSeekerIdentity(account?.address)
   const now = useNow(5000)
   const freshness = quote ? quoteState(quote.updatedAt, now) : null
   const canPrice = !!rate && freshness !== 'expired'
@@ -48,6 +70,12 @@ export function CajaFeatureCharge() {
   if (params.sale !== seenSaleParam) {
     setSeenSaleParam(params.sale)
     if (params.sale) setActiveId(params.sale)
+  }
+
+  const [seenAssetParam, setSeenAssetParam] = useState<string | undefined>(undefined)
+  if (params.asset !== seenAssetParam) {
+    setSeenAssetParam(params.asset)
+    if (params.asset && (available as string[]).includes(params.asset)) setAsset(params.asset as ChargeAsset)
   }
 
   // Android may kill the app while the wallet is in front; resume the newest open charge.
@@ -71,16 +99,18 @@ export function CajaFeatureCharge() {
   function createCharge() {
     if (!account || !ars || !rate || !amount || !canPrice) return
     const reference = createReference()
-    const splToken = mintFor(cluster.id, selected)
+    const id = reference.slice(0, 12)
+    const splToken = isSkr ? SKR.mint : mintFor(cluster.id, selected)
+    const arsLabel = formatArs(ars, 'es-AR')
     const url = encodeTransferRequest({
       amount,
-      label: merchantName || 'Caja Mate',
-      message: formatArs(ars, 'es-AR'),
+      label: merchantName || seeker.skrDomain || 'Caja Mate',
+      memo: saleMemo(id, arsLabel),
+      message: `${arsLabel} ARS`,
       recipient: account.address,
       reference,
       splToken,
     })
-    const id = reference.slice(0, 12)
     addSale({
       amount,
       ars,
@@ -141,14 +171,14 @@ export function CajaFeatureCharge() {
         <View className="flex-row flex-wrap gap-2">
           {available.map((a) => (
             <Chip
-              accessibilityLabel={ASSETS[a].symbol}
+              accessibilityLabel={a === 'skr' ? SKR.symbol : ASSETS[a].symbol}
               color={a === selected ? 'accent' : 'default'}
               key={a}
               onPress={() => setAsset(a)}
               size="lg"
               variant={a === selected ? 'primary' : 'secondary'}
             >
-              {ASSETS[a].symbol}
+              {a === 'skr' ? SKR.symbol : ASSETS[a].symbol}
             </Chip>
           ))}
         </View>
@@ -172,7 +202,7 @@ export function CajaFeatureCharge() {
                   ? t.quoteExpired
                   : quote
                     ? t.offlineQuote(age)
-                    : `${t.pricesError} ${t.errors[errorKind(error)]}`}
+                    : `${isSkr && skrToken.isError ? c.skrPriceError : t.pricesError} ${t.errors[errorKind(error)]}`}
               </Text>
               <Button isDisabled={isFetching} onPress={() => void refetch()} size="sm" variant="secondary">
                 {t.retry}
@@ -181,6 +211,7 @@ export function CajaFeatureCharge() {
           ) : null}
         </View>
         {cluster.id !== 'solana:mainnet' ? <Text className="text-xs text-neutral-500">{t.devnetNote}</Text> : null}
+        {isSkr ? <Text className="text-xs text-neutral-500">{c.skrMainnetOnly}</Text> : null}
         <Button isDisabled={!account || !amount} onPress={createCharge} size="lg">
           {t.generateQr}
         </Button>
