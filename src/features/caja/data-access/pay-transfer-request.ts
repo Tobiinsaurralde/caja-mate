@@ -14,6 +14,7 @@ import {
   signAndSendTransactionMessageWithSigners,
   type TransactionSendingSigner,
 } from '@solana/kit'
+import { getAddMemoInstruction } from '@solana-program/memo'
 import { getTransferSolInstruction } from '@solana-program/system'
 import {
   findAssociatedTokenPda,
@@ -27,6 +28,8 @@ import { toBaseUnits } from '../util/amounts'
 import type { TransferRequest } from '../util/solana-pay'
 
 const FEE_RESERVE_LAMPORTS = 3_000_000n
+// SPL Memo v2, the program Solana Pay wallets and explorers read; @solana-program/memo defaults to another id.
+const MEMO_PROGRAM = address('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr')
 
 export class PayError extends Error {
   constructor(readonly code: 'insufficient-sol' | 'insufficient-token' | 'mint-not-found' | 'no-amount') {
@@ -106,6 +109,12 @@ export async function payTransferRequest({
         request.reference,
       ),
     ]
+  }
+
+  // Solana Pay: the memo instruction goes immediately before the transfer it describes.
+  if (request.memo) {
+    const memoIx = getAddMemoInstruction({ memo: request.memo }, { programAddress: MEMO_PROGRAM })
+    instructions.splice(instructions.length - 1, 0, memoIx)
   }
 
   const message = pipe(
