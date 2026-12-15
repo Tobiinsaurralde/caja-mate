@@ -7,7 +7,7 @@ import { findAssociatedTokenPda } from '@solana-program/token'
 import { createSolanaClient } from '../src/features/cluster/data-access/create-solana-client'
 import { buildSwapPaymentMessage, prepareSwap } from '../src/features/caja/data-access/jupiter'
 import { toBaseUnits } from '../src/features/caja/util/amounts'
-import { createReference } from '../src/features/caja/util/solana-pay'
+import { createReference, saleMemo } from '../src/features/caja/util/solana-pay'
 
 const PROXY = process.env.PROXY_URL ?? 'https://caja-mate-proxy.vercel.app'
 const RPC = process.env.RPC_URL ?? 'https://api.mainnet-beta.solana.com'
@@ -34,6 +34,7 @@ async function main() {
   const request = {
     amount,
     label: 'Kiosco Mate',
+    memo: saleMemo('4Ymk2aQ9xT1b', '$ 2.000'),
     message: null,
     recipient: merchant,
     reference: [reference],

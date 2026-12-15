@@ -29,7 +29,7 @@ import type { TransferRequest } from '../util/solana-pay'
 
 const FEE_RESERVE_LAMPORTS = 3_000_000n
 // SPL Memo v2, the program Solana Pay wallets and explorers read; @solana-program/memo defaults to another id.
-const MEMO_PROGRAM = address('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr')
+export const MEMO_PROGRAM = address('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr')
 
 export class PayError extends Error {
   constructor(readonly code: 'insufficient-sol' | 'insufficient-token' | 'mint-not-found' | 'no-amount') {

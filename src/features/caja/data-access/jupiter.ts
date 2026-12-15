@@ -16,13 +16,14 @@ import {
   type TransactionSendingSigner,
   type TransactionSigner,
 } from '@solana/kit'
+import { getAddMemoInstruction } from '@solana-program/memo'
 import { findAssociatedTokenPda, getCreateAssociatedTokenIdempotentInstruction } from '@solana-program/token'
 import type { Account } from '@wallet-ui/react-native-kit'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { toBaseUnits } from '../util/amounts'
 import type { TransferRequest } from '../util/solana-pay'
-import { getMintInfo } from './pay-transfer-request'
+import { getMintInfo, MEMO_PROGRAM } from './pay-transfer-request'
 import type { WalletBalances } from './proxy-client'
 
 export const JUPITER_URL = 'https://lite-api.jup.ag/swap/v1'
@@ -276,6 +277,7 @@ export async function buildSwapPaymentMessage(p: {
     { ...createAta, accounts: [...createAta.accounts, ...references] },
     ...ixs.setupInstructions.map(toKitInstruction),
     ...(ixs.tokenLedgerInstruction ? [toKitInstruction(ixs.tokenLedgerInstruction)] : []),
+    ...(p.request.memo ? [getAddMemoInstruction({ memo: p.request.memo }, { programAddress: MEMO_PROGRAM })] : []),
     toKitInstruction(ixs.swapInstruction),
     ...(ixs.cleanupInstruction ? [toKitInstruction(ixs.cleanupInstruction)] : []),
     ...ixs.otherInstructions.map(toKitInstruction),
