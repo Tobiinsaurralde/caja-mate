@@ -36,8 +36,9 @@ Native Android app built from the official Solana Mobile template (`npx solana-m
 3. Cobrar: type an amount, pick SOL or USDC, tap "Generar QR de cobro".
 4. Tap "Pagar desde este teléfono" (or scan the QR from a second phone in Pagar) and approve in the wallet.
 5. The charge turns into "¡Cobrado!" with a notification; Cierre shows it.
-6. Cierre with no sales yet: tap "Ver con ventas de ejemplo" to see "lo que te cuidó el dólar" on 30 days of made-up
-   USDC sales priced with CoinGecko's real history. A "Datos de ejemplo" banner stays on until you clear it.
+6. In Cierre, tap "Ver con ventas de ejemplo" to see "lo que te cuidó el dólar" on 30 days of made-up USDC sales priced
+   with CoinGecko's real history. A "Datos de ejemplo" banner stays on until you tap "Quitar datos de ejemplo", which
+   brings your real sales back untouched.
 7. Otro token: tap the example tokens (BONK, TSLAx and others) to see how the rule decides and why.
 
 Fake Wallet tips:

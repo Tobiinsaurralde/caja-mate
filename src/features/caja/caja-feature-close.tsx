@@ -106,7 +106,7 @@ export function CajaFeatureClose() {
   })
   const charged = paid.reduce((sum, s) => sum + s.ars, 0)
   const worthNow = rows.every((r) => r.now !== null) ? rows.reduce((sum, r) => sum + r.now!, 0) : null
-  const diff = worthNow !== null ? worthNow - charged : null
+  const diff = worthNow !== null ? Math.round(worthNow - charged) : null
 
   return (
     <ShellUiPage>
@@ -130,12 +130,6 @@ export function CajaFeatureClose() {
         {paid.length === 0 ? (
           <View className="gap-3">
             <Text className="text-neutral-600 dark:text-neutral-300">{t.noSales}</Text>
-            {!example && usdcMint ? (
-              <Button isDisabled={loadExample.isPending} onPress={() => loadExample.mutate()} variant="secondary">
-                {ex.showExample}
-              </Button>
-            ) : null}
-            {loadExample.isError ? <Text className="text-red-600">{ex.exampleError}</Text> : null}
           </View>
         ) : (
           <View className="gap-3">
@@ -144,13 +138,25 @@ export function CajaFeatureClose() {
               <Stat label={t.now} value={worthNow !== null ? formatArs(worthNow, locale) : '—'} />
             </View>
             {diff !== null ? (
-              <Text className={`text-lg font-semibold ${diff >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                {t.diff}: {diff >= 0 ? '+' : '−'}
+              <Text
+                className={`text-lg font-semibold ${diff > 0 ? 'text-green-600' : diff < 0 ? 'text-red-600' : 'text-neutral-600 dark:text-neutral-300'}`}
+              >
+                {t.diff}: {diff > 0 ? '+' : diff < 0 ? '−' : ''}
                 {formatArs(Math.abs(diff), locale)}
               </Text>
             ) : null}
           </View>
         )}
+        {!example && usdcMint ? (
+          <Button
+            isDisabled={loadExample.isPending}
+            onPress={() => loadExample.mutate()}
+            variant={paid.length === 0 ? 'secondary' : 'ghost'}
+          >
+            {ex.showExample}
+          </Button>
+        ) : null}
+        {loadExample.isError ? <Text className="text-red-600">{ex.exampleError}</Text> : null}
       </Card>
 
       {rows.length ? (
