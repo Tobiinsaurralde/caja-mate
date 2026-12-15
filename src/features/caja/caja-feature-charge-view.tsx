@@ -77,6 +77,9 @@ export function CajaFeatureChargeView({ sale, onDone }: { sale: Sale; onDone: ()
             <QRCode size={240} value={sale.url} />
           </View>
           <CajaChargePayee name={payee} />
+          {memo ? (
+            <Text className="text-center text-sm text-neutral-600 dark:text-neutral-300">{c.memoLine(memo)}</Text>
+          ) : null}
           <View className="flex-row items-center gap-2">
             <ActivityIndicator />
             <Text className="text-neutral-600 dark:text-neutral-300">{t.waiting}</Text>
