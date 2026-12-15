@@ -94,7 +94,10 @@ export function CajaFeatureChargeView({ sale, onDone }: { sale: Sale; onDone: ()
       <View className="w-full gap-3">
         {!paid ? (
           <>
-            <Button onPress={() => router.push({ params: { url: sale.url }, pathname: '/pay' })} variant="secondary">
+            <Button
+              onPress={() => router.push({ params: { n: String(Date.now()), url: sale.url }, pathname: '/pay' })}
+              variant="secondary"
+            >
               {t.payHere}
             </Button>
             <Button

@@ -52,7 +52,7 @@ export function CajaFeaturePay() {
   const { t, locale } = useT()
   const wallet = useMobileWallet()
   const { client, cluster } = useAppCluster()
-  const params = useLocalSearchParams<{ url?: string }>()
+  const params = useLocalSearchParams<{ n?: string; url?: string }>()
   const [permission, requestPermission] = useCameraPermissions()
   const [request, setRequest] = useState<TransferRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -102,10 +102,15 @@ export function CajaFeaturePay() {
     resetPayments()
   }
 
+  // `n` changes on every "Pagar desde este teléfono", so the same open charge reloads after "Escanear otro".
+  const urlParamKey = params.url ? `${params.n ?? ''}|${params.url}` : undefined
   const [seenUrlParam, setSeenUrlParam] = useState<string | undefined>(undefined)
-  if (params.url !== seenUrlParam) {
-    setSeenUrlParam(params.url)
-    if (params.url) apply(params.url)
+  if (urlParamKey !== seenUrlParam) {
+    setSeenUrlParam(urlParamKey)
+    if (params.url) {
+      setLink('')
+      load(params.url)
+    }
   }
 
   const asset = request ? assetForMint(cluster.id, request.splToken) : null
@@ -180,6 +185,7 @@ export function CajaFeaturePay() {
             <SwapOption
               error={swapPay.error}
               isPending={swapPay.isPending || pay.isPending}
+              key={request.reference.join(',')}
               onPay={(inputMint, inPriceUsd) => swapPay.mutate({ inPriceUsd, inputMint, req: request })}
               payer={wallet.account!.address}
               request={request}
